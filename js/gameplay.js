@@ -490,6 +490,7 @@
     spActive = true;
     document.body.classList.add('sp-active');
     window.AudioEngine.playStarPowerDeploy();
+    window.HighwayRenderer.triggerStarPowerDeployLightning();
     showCenterToast('STAR POWER — 2X MULTIPLIER!', 1200);
   }
 
@@ -502,12 +503,22 @@
       }
     }
 
+    const prevBaseMult = getBaseMultiplier();
+
     note.hit = true;
     notesHit++;
     streak++;
     if (streak > bestStreak) bestStreak = streak;
     canHopo = true;
     resetHopoPreHold();
+
+    const newBaseMult = getBaseMultiplier();
+    if (newBaseMult > prevBaseMult) {
+      window.AudioEngine.playMultiplierUp(newBaseMult);
+    } else if (streak > 0 && streak % 100 === 0) {
+      window.AudioEngine.triggerCrowdCheer(0.30, 0.95);
+      showCenterToast(`${streak} NOTE STREAK!`, 950);
+    }
 
     if (note._sectionIdx !== undefined && sections[note._sectionIdx]) {
       sections[note._sectionIdx].hits++;
@@ -530,18 +541,30 @@
     window.AudioEngine.setPlayerTrackMuted(false);
     rockMeter = Math.min(1.0, rockMeter + (spActive ? 0.032 : 0.018));
 
+    let awardedPhrase = false;
     if (note.isSpPhraseEnd && note.spPhraseId >= 0) {
       const phrase = spPhrases.find((p) => p.id === note.spPhraseId);
       if (phrase && !phrase.failed && !phrase.awarded) {
         phrase.awarded = true;
+        awardedPhrase = true;
         spPhrasesEarned++;
+        const wasBelowHalf = spMeter < 0.5;
         spMeter = Math.min(1.0, spMeter + 0.25);
-        window.AudioEngine.playStarPowerReady();
-        if (spMeter >= 0.5 && !spActive) {
+        const nowReady = spMeter >= 0.5;
+
+        // Authentic Guitar Hero Tesla lightning crack + bolt shooting into the Star Power meter!
+        window.AudioEngine.playStarPowerPhraseAward(wasBelowHalf && nowReady);
+        window.HighwayRenderer.triggerStarPhraseLightning(note.lanes);
+
+        if (nowReady && !spActive) {
           if (session.getAutoSp && session.getAutoSp()) deployStarPower();
-          else showCenterToast('STAR POWER READY!', 900);
+          else if (wasBelowHalf) showCenterToast('STAR POWER READY!', 950);
         }
       }
+    }
+
+    if (note.isStarPower && !awardedPhrase) {
+      window.AudioEngine.playStarNoteSpark();
     }
 
     if (currentSolo && note.id >= currentSolo.def.firstNoteId && note.id <= currentSolo.def.lastNoteId) {
@@ -552,7 +575,8 @@
       note.lanes,
       spActive,
       errMs,
-      Boolean(session.getShowTimingMs && session.getShowTimingMs())
+      Boolean(session.getShowTimingMs && session.getShowTimingMs()),
+      note.isStarPower
     );
 
     const judgeWord = Math.abs(errMs) <= 24 ? 'DEAD ON' : (errMs < 0 ? 'EARLY' : 'LATE');
@@ -767,15 +791,17 @@
       }
 
       if (n.isStarPower && whammy > 0.1) {
-        anySpSustainWhammy = true;
+        anySpSustainWhammy = n.lanes;
       }
     }
 
     if (anySpSustainWhammy) {
       const prevSp = spMeter;
       spMeter = Math.min(1.0, spMeter + dt * 0.095);
+      window.AudioEngine.playWhammyElectricSizzle();
+      window.HighwayRenderer.triggerWhammyLightning(anySpSustainWhammy, dt);
       if (prevSp < 0.5 && spMeter >= 0.5 && !spActive) {
-        window.AudioEngine.playStarPowerReady();
+        window.AudioEngine.playStarPowerPhraseAward(true);
         if (session.getAutoSp && session.getAutoSp()) deployStarPower();
         else showCenterToast('STAR POWER READY!', 900);
       }

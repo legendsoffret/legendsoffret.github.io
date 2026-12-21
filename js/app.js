@@ -88,6 +88,9 @@
   /* ==================== SCREEN NAVIGATION ==================== */
 
   function showScreen(screenId) {
+    if (screenId === 'screen-game' && document.activeElement && document.activeElement.blur) {
+      document.activeElement.blur();
+    }
     for (const el of document.querySelectorAll('.screen')) {
       el.classList.toggle('active', el.id === screenId);
     }
@@ -763,7 +766,7 @@
       document.getElementById('modal-controls').classList.add('hidden');
     });
     document.getElementById('btn-reset-controls').addEventListener('click', () => {
-      window.Controls.applyPreset('ch_default');
+      window.Controls.applyPreset('gh3_standard');
     });
     document.getElementById('modal-chk-gamepad-mode').addEventListener('change', (e) => {
       window.Controls.setGamepadMode(e.target.checked);

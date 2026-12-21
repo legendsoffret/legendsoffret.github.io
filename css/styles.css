@@ -1391,6 +1391,22 @@ input[type="range"] {
   box-shadow: 5px 5px 0 #000, 0 0 18px rgba(56, 232, 255, 0.55);
 }
 
+.sp-meter-card.sp-jolt {
+  animation: spJoltFlash 0.48s ease-out;
+}
+
+@keyframes spJoltFlash {
+  0% {
+    transform: scale(1.18);
+    border-color: #ffffff;
+    background: rgba(120, 245, 255, 0.42);
+    box-shadow: 0 0 38px #38e8ff, 0 0 16px #ffffff;
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
 .sp-prompt {
   font-size: 10px;
   font-weight: 700;

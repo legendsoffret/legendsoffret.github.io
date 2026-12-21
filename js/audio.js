@@ -1,8 +1,9 @@
 /* ==========================================================================
-   LEGENDS OF FRET — Multi-Stem WebAudio Engine, Guitar Clank SFX & Synth Songs
-   - Automatic AudioContext hardware outputLatency compensation
-   - Silent dummy-stem detection (prevents single-track customs from cutting out!)
-   - Authentic distorted electric-guitar bad-note clank / fret-buzz SFX
+   LEGENDS OF FRET — Authentic Guitar Hero WebAudio Engine & Stage FX
+   - Hardware outputLatency sync & silent dummy-stem detection
+   - High-voltage Tesla lightning crack & arc sizzle on Star Power phrase award
+   - Massive thunderbolt boom + stadium crowd roar on Star Power deployment
+   - Tube-amp palm-mute chugs on 2x/3x/4x multiplier ups & guitar bad-note clank
    ========================================================================== */
 
 (function () {
@@ -13,25 +14,26 @@
   let sfxGain = null;
   let playerStemGain = null;
   let backingStemGain = null;
-  let noiseBuffer = null;
+  let whiteNoiseBuf = null;
+  let pinkNoiseBuf = null;
+  let hardClipCurve = null;
 
   let masterVolume = 0.85;
-  let sfxVolume = 0.75;
+  let sfxVolume = 0.78;
   let muteTrackOnMiss = true;
 
-  // Decoded song stems: [{ stem, buffer, isAudible }]
   let decodedStems = [];
   let activeSources = [];
   let activeInstrument = 'guitar';
   let hasDedicatedPlayerStem = false;
 
-  // Clock state
   let playbackRate = 1.0;
   let isPlaying = false;
   let isPaused = false;
   let songStartCtxTime = 0;
   let pausedAtSongTime = -2.0;
   let songDurationSec = 0;
+  let lastWhammySparkSfxTime = 0;
 
   const PRE_ROLL_SEC = 2.0;
 
@@ -56,12 +58,32 @@
       sfxGain.gain.value = sfxVolume;
       sfxGain.connect(ctx.destination);
 
-      // Pre-build short white-noise buffer for realistic pick-scrape / string-buzz transients
-      const len = Math.floor(ctx.sampleRate * 0.25);
-      noiseBuffer = ctx.createBuffer(1, len, ctx.sampleRate);
-      const data = noiseBuffer.getChannelData(0);
+      // Build 2.0s white noise & pink noise buffers for realistic thunder, lightning arcs & stadium crowd roar!
+      const sr = ctx.sampleRate;
+      const len = Math.floor(sr * 2.0);
+      whiteNoiseBuf = ctx.createBuffer(1, len, sr);
+      pinkNoiseBuf = ctx.createBuffer(1, len, sr);
+      const wData = whiteNoiseBuf.getChannelData(0);
+      const pData = pinkNoiseBuf.getChannelData(0);
+
+      let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
       for (let i = 0; i < len; i++) {
-        data[i] = Math.random() * 2 - 1;
+        const white = Math.random() * 2 - 1;
+        wData[i] = white;
+        b0 = 0.99886 * b0 + white * 0.0555179;
+        b1 = 0.99332 * b1 + white * 0.0750759;
+        b2 = 0.96900 * b2 + white * 0.1538520;
+        b3 = 0.86650 * b3 + white * 0.3104856;
+        b4 = 0.55000 * b4 + white * 0.5329522;
+        b5 = -0.7616 * b5 - white * 0.0168980;
+        pData[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + white * 0.5362) * 0.11;
+        b6 = white * 0.115926;
+      }
+
+      hardClipCurve = new Float32Array(256);
+      for (let i = 0; i < 256; i++) {
+        const x = (i / 128) - 1;
+        hardClipCurve[i] = Math.tanh(x * 4.8);
       }
     }
     if (ctx.state === 'suspended') {
@@ -70,10 +92,6 @@
     return ctx;
   }
 
-  /**
-   * Fast energy scan across an AudioBuffer so silent EOF dummy stems
-   * (e.g. an empty song.ogg paired with a full-band guitar.ogg) are detected!
-   */
   function checkBufferAudible(audioBuffer) {
     if (!audioBuffer || audioBuffer.length === 0) return false;
     const ch0 = audioBuffer.getChannelData(0);
@@ -92,9 +110,6 @@
     return peak > 0.012 && rms > 0.0008;
   }
 
-  /**
-   * Decode all extracted song audio files into WebAudio buffers
-   */
   async function prepareSongAudio(audioFiles, preDecodedStems = null, fallbackDurationSec = 120) {
     ensureContext();
     stopPlayback();
@@ -133,15 +148,11 @@
     });
 
     const results = await Promise.all(decodePromises);
-    // Keep only audible stems (discard silent dummy files so single-track songs never cut out!)
     const audible = results.filter((r) => r && r.isAudible);
     decodedStems = audible.length > 0 ? audible : results.filter(Boolean);
     if (maxDur > 0) songDurationSec = maxDur;
   }
 
-  /**
-   * Start synchronized playback from songTime (default -2.0s lead-in pre-roll)
-   */
   function startPlayback({ fromSongTime = -PRE_ROLL_SEC, rate = 1.0, instrument = 'guitar' } = {}) {
     ensureContext();
     stopSourcesOnly();
@@ -152,9 +163,6 @@
     const matchesPlayer = (stem) =>
       stem === instrument || (instrument === 'guitarcoop' && stem === 'guitar');
 
-    // Only treat the player stem as an isolated mutable guitar track if there is ALSO
-    // at least one other audible backing stem (drums/vocals/band) to keep playing!
-    // Otherwise (single-track custom named guitar.ogg or song.ogg), keep the song playing like Clone Hero!
     const hasPlayerTrack = decodedStems.some((s) => s.isAudible && matchesPlayer(s.stem));
     const hasAudibleBacking = decodedStems.some((s) => s.isAudible && !matchesPlayer(s.stem) && s.stem !== 'crowd');
     hasDedicatedPlayerStem = hasPlayerTrack && hasAudibleBacking;
@@ -219,10 +227,6 @@
     pausedAtSongTime = -PRE_ROLL_SEC;
   }
 
-  /**
-   * Sample-accurate current song time in seconds, automatically compensating for
-   * browser/OS audio hardware output latency so notes match what hits your ears!
-   */
   function getSongTime() {
     if (isPaused) return pausedAtSongTime;
     if (!isPlaying || !ctx) return -PRE_ROLL_SEC;
@@ -230,12 +234,6 @@
     return (ctx.currentTime - hwLatency - songStartCtxTime) * playbackRate;
   }
 
-  /**
-   * Mute / unmute isolated guitar stem when missing or hitting a note.
-   * Just like real Clone Hero:
-   * - Multi-stem songs (Guitar + Drums/Band): mutes ONLY your guitar stem while drums/vocals rock on!
-   * - Single-track songs (1 master MP3/OGG): keeps the song playing (no jarring full-song cutout!).
-   */
   function setPlayerTrackMuted(muted) {
     if (!ctx || !muteTrackOnMiss) return;
     const now = ctx.currentTime;
@@ -243,7 +241,6 @@
       playerStemGain.gain.cancelScheduledValues(now);
       playerStemGain.gain.setTargetAtTime(muted ? 0.0 : 1.0, now, muted ? 0.016 : 0.008);
     } else {
-      // Single-track song: never cut out the whole band! Keep backing at 100% (or subtle 88% dip on miss)
       backingStemGain.gain.cancelScheduledValues(now);
       backingStemGain.gain.setTargetAtTime(muted ? 0.88 : 1.0, now, 0.02);
     }
@@ -265,41 +262,36 @@
     }
   }
 
-  /* ==================== AUTHENTIC GUITAR HERO BAD-NOTE CLANK SFX ==================== */
+  /* ==========================================================================
+     AUTHENTIC GUITAR HERO II / III STAGE & ELECTRICITY SOUND EFFECTS
+     Zero synth "beep-boop" — real electric arcs, thunder, crowd & guitar amps!
+     ========================================================================== */
 
   /**
-   * Iconic Guitar Hero overstrum / bad-strum sound:
-   * Dissonant muted electric guitar string buzz + sharp pick-scrape transient!
+   * 1. Bad-Note / Overstrum Clank:
+   * Dissonant muted electric guitar string buzz + sharp pick-scrape transient
    */
   function playMissClack() {
     if (sfxVolume <= 0.01) return;
     ensureContext();
     const now = ctx.currentTime;
 
-    // Randomize between 4 classic Guitar Hero sour dead-string pitches
     const basePitches = [98, 116.5, 134, 152];
     const f0 = basePitches[Math.floor(Math.random() * basePitches.length)];
 
-    // Overdrive distortion curve for gritty electric string buzz
     const shaper = ctx.createWaveShaper();
-    const curve = new Float32Array(256);
-    for (let i = 0; i < 256; i++) {
-      const x = (i / 128) - 1;
-      curve[i] = Math.tanh(x * 4.2);
-    }
-    shaper.curve = curve;
+    shaper.curve = hardClipCurve;
 
     const filter = ctx.createBiquadFilter();
     filter.type = 'lowpass';
     filter.frequency.setValueAtTime(1650, now);
-    filter.frequency.exponentialRampToValueAtTime(260, now + 0.15);
+    filter.frequency.exponentialRampToValueAtTime(250, now + 0.155);
     filter.Q.value = 3.2;
 
     const clankGain = ctx.createGain();
     clankGain.gain.setValueAtTime(0.48, now);
-    clankGain.gain.exponentialRampToValueAtTime(0.001, now + 0.165);
+    clankGain.gain.exponentialRampToValueAtTime(0.001, now + 0.17);
 
-    // Two dissonant detuned sawtooth oscillators (fret-buzz scrape)
     const osc1 = ctx.createOscillator();
     const osc2 = ctx.createOscillator();
     osc1.type = 'sawtooth';
@@ -307,8 +299,6 @@
 
     osc1.frequency.setValueAtTime(f0, now);
     osc1.frequency.exponentialRampToValueAtTime(f0 * 0.72, now + 0.16);
-
-    // Minor-second / tritone sour buzz harmonic
     osc2.frequency.setValueAtTime(f0 * 1.07, now);
     osc2.frequency.exponentialRampToValueAtTime(f0 * 0.68, now + 0.16);
 
@@ -320,85 +310,378 @@
 
     osc1.start(now);
     osc2.start(now);
-    osc1.stop(now + 0.17);
-    osc2.stop(now + 0.17);
+    osc1.stop(now + 0.175);
+    osc2.stop(now + 0.175);
 
-    // Sharp pick-attack / muted fret slap noise burst (cuts cleanly through loud music!)
-    if (noiseBuffer) {
+    if (whiteNoiseBuf) {
       const nSrc = ctx.createBufferSource();
-      nSrc.buffer = noiseBuffer;
-
+      nSrc.buffer = whiteNoiseBuf;
       const bp = ctx.createBiquadFilter();
       bp.type = 'bandpass';
       bp.frequency.setValueAtTime(1850, now);
       bp.Q.value = 1.8;
-
       const nGain = ctx.createGain();
       nGain.gain.setValueAtTime(0.55, now);
       nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
-
       nSrc.connect(bp);
       bp.connect(nGain);
       nGain.connect(sfxGain);
-      nSrc.start(now);
-      nSrc.stop(now + 0.065);
+      nSrc.start(now, 0, 0.07);
     }
   }
 
-  function playStarPowerReady() {
+  /**
+   * 2. Individual Star Gem Electric Snap (subtle crisp electric spark when hitting each star note in a phrase)
+   */
+  function playStarNoteSpark() {
+    if (sfxVolume <= 0.01) return;
+    ensureContext();
+    if (!whiteNoiseBuf) return;
+    const now = ctx.currentTime;
+
+    const src = ctx.createBufferSource();
+    src.buffer = whiteNoiseBuf;
+
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(4200 + Math.random() * 1400, now);
+    bp.Q.value = 4.5;
+
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.24, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.055);
+
+    src.connect(bp);
+    bp.connect(g);
+    g.connect(sfxGain);
+    src.start(now, Math.random() * 0.5, 0.06);
+  }
+
+  /**
+   * 3. Star Power Phrase Completed! ("when you hit all the star frets & lightning shoots into the meter")
+   * Authentic GH2/GH3 High-Voltage Tesla Lightning Whip-Crack + Arc Sizzle + Sub Impact!
+   */
+  function playStarPowerPhraseAward(madeMeterReady = false) {
     if (sfxVolume <= 0.01) return;
     ensureContext();
     const now = ctx.currentTime;
-    const notes = [587.33, 880, 1174.66];
-    notes.forEach((freq, i) => {
+
+    // Layer A: Sharp Lightning Whip-Crack & Stuttering High-Voltage Arcs (KZZZ-CRACK-ZZZT!)
+    if (whiteNoiseBuf) {
+      const crackSrc = ctx.createBufferSource();
+      crackSrc.buffer = whiteNoiseBuf;
+
+      const shaper = ctx.createWaveShaper();
+      shaper.curve = hardClipCurve;
+
+      const sweepBp = ctx.createBiquadFilter();
+      sweepBp.type = 'bandpass';
+      sweepBp.frequency.setValueAtTime(5200, now);
+      sweepBp.frequency.exponentialRampToValueAtTime(780, now + 0.28);
+      sweepBp.Q.value = 2.1;
+
+      // Rapid stuttering electric arc envelope!
+      const arcGain = ctx.createGain();
+      arcGain.gain.setValueAtTime(0.75, now);
+      arcGain.gain.setValueAtTime(0.18, now + 0.025);
+      arcGain.gain.setValueAtTime(0.68, now + 0.045);
+      arcGain.gain.setValueAtTime(0.22, now + 0.075);
+      arcGain.gain.setValueAtTime(0.54, now + 0.095);
+      arcGain.gain.exponentialRampToValueAtTime(0.001, now + 0.42);
+
+      crackSrc.connect(sweepBp);
+      sweepBp.connect(shaper);
+      shaper.connect(arcGain);
+      arcGain.connect(sfxGain);
+      crackSrc.start(now, 0.1, 0.45);
+    }
+
+    // Layer B: Low Thunder Thump as the lightning slams into the Star Power Bulb!
+    if (pinkNoiseBuf) {
+      const thumpSrc = ctx.createBufferSource();
+      thumpSrc.buffer = pinkNoiseBuf;
+
+      const lp = ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(360, now + 0.04);
+      lp.frequency.exponentialRampToValueAtTime(55, now + 0.48);
+
+      const tGain = ctx.createGain();
+      tGain.gain.setValueAtTime(0.01, now);
+      tGain.gain.linearRampToValueAtTime(0.65, now + 0.045);
+      tGain.gain.exponentialRampToValueAtTime(0.001, now + 0.52);
+
+      thumpSrc.connect(lp);
+      lp.connect(tGain);
+      tGain.connect(sfxGain);
+      thumpSrc.start(now, 0, 0.55);
+    }
+
+    // Layer C: Overdriven Guitar Pinch-Harmonic Feedback Swell (NOT a beep chime!)
+    const shaper2 = ctx.createWaveShaper();
+    shaper2.curve = hardClipCurve;
+    const fbFilter = ctx.createBiquadFilter();
+    fbFilter.type = 'bandpass';
+    fbFilter.frequency.setValueAtTime(1320, now);
+    fbFilter.frequency.exponentialRampToValueAtTime(2640, now + 0.32);
+    fbFilter.Q.value = 5.5;
+
+    const fbGain = ctx.createGain();
+    fbGain.gain.setValueAtTime(0.01, now);
+    fbGain.gain.linearRampToValueAtTime(madeMeterReady ? 0.28 : 0.18, now + 0.06);
+    fbGain.gain.exponentialRampToValueAtTime(0.001, now + (madeMeterReady ? 0.62 : 0.38));
+
+    [329.63, 659.25].forEach((f, idx) => {
       const osc = ctx.createOscillator();
-      const g = ctx.createGain();
-      osc.type = 'triangle';
-      osc.frequency.setValueAtTime(freq, now + i * 0.045);
-      g.gain.setValueAtTime(0.24, now + i * 0.045);
-      g.gain.exponentialRampToValueAtTime(0.001, now + i * 0.045 + 0.24);
-      osc.connect(g);
-      g.connect(sfxGain);
-      osc.start(now + i * 0.045);
-      osc.stop(now + i * 0.045 + 0.25);
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(f * (idx === 1 ? 1.004 : 0.98), now);
+      osc.frequency.exponentialRampToValueAtTime(f * (madeMeterReady ? 1.5 : 1.02), now + 0.35);
+      osc.connect(shaper2);
+      osc.start(now);
+      osc.stop(now + 0.65);
     });
+    shaper2.connect(fbFilter);
+    fbFilter.connect(fbGain);
+    fbGain.connect(sfxGain);
+
+    // If this phrase pushed the meter past 50% ("STAR POWER READY!"), add brief crowd cheer surge!
+    if (madeMeterReady) {
+      triggerCrowdCheer(0.32, 0.75);
+    }
   }
 
+  /**
+   * 4. Whammying a Star Power Sustain: Subtle crackling high-voltage sizzle tick
+   */
+  function playWhammyElectricSizzle() {
+    if (sfxVolume <= 0.01 || !whiteNoiseBuf) return;
+    ensureContext();
+    const now = ctx.currentTime;
+    if (now - lastWhammySparkSfxTime < 0.085) return;
+    lastWhammySparkSfxTime = now;
+
+    const src = ctx.createBufferSource();
+    src.buffer = whiteNoiseBuf;
+    const hp = ctx.createBiquadFilter();
+    hp.type = 'bandpass';
+    hp.frequency.setValueAtTime(3400 + Math.random() * 2400, now);
+    hp.Q.value = 5.0;
+
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.16, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.045);
+
+    src.connect(hp);
+    hp.connect(g);
+    g.connect(sfxGain);
+    src.start(now, Math.random() * 1.2, 0.05);
+  }
+
+  /**
+   * 5. DEPLOYING STAR POWER! ("KRAKOOOOM!" Sky Thunderbolt + Rolling Sub-Thunder + Stadium Crowd Eruption!)
+   */
   function playStarPowerDeploy() {
     if (sfxVolume <= 0.01) return;
     ensureContext();
     const now = ctx.currentTime;
 
-    [220, 329.63, 440, 659.25].forEach((freq) => {
-      const osc = ctx.createOscillator();
-      const g = ctx.createGain();
-      osc.type = 'sawtooth';
-      osc.frequency.setValueAtTime(freq * 0.92, now);
-      osc.frequency.exponentialRampToValueAtTime(freq, now + 0.09);
-      g.gain.setValueAtTime(0.16, now);
-      g.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
-      osc.connect(g);
-      g.connect(sfxGain);
-      osc.start(now);
-      osc.stop(now + 0.46);
+    // Layer A: Blinding Initial Thunderbolt Crack + Jagged Secondary Arcs
+    if (whiteNoiseBuf) {
+      const boltSrc = ctx.createBufferSource();
+      boltSrc.buffer = whiteNoiseBuf;
+
+      const shaper = ctx.createWaveShaper();
+      shaper.curve = hardClipCurve;
+
+      const hp = ctx.createBiquadFilter();
+      hp.type = 'bandpass';
+      hp.frequency.setValueAtTime(3800, now);
+      hp.frequency.exponentialRampToValueAtTime(520, now + 0.55);
+      hp.Q.value = 1.4;
+
+      const bGain = ctx.createGain();
+      bGain.gain.setValueAtTime(0.92, now);
+      bGain.gain.setValueAtTime(0.28, now + 0.035);
+      bGain.gain.setValueAtTime(0.84, now + 0.06);
+      bGain.gain.setValueAtTime(0.35, now + 0.11);
+      bGain.gain.setValueAtTime(0.66, now + 0.145);
+      bGain.gain.exponentialRampToValueAtTime(0.001, now + 0.72);
+
+      boltSrc.connect(hp);
+      hp.connect(shaper);
+      shaper.connect(bGain);
+      bGain.connect(sfxGain);
+      boltSrc.start(now, 0, 0.75);
+    }
+
+    // Layer B: Deep Rolling Sub-Bass Thunder Boom (shakes speakers like GH3!)
+    if (pinkNoiseBuf) {
+      const thunderSrc = ctx.createBufferSource();
+      thunderSrc.buffer = pinkNoiseBuf;
+
+      const lp = ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(280, now);
+      lp.frequency.exponentialRampToValueAtTime(48, now + 1.15);
+
+      const subOsc = ctx.createOscillator();
+      subOsc.type = 'sine';
+      subOsc.frequency.setValueAtTime(105, now);
+      subOsc.frequency.exponentialRampToValueAtTime(34, now + 0.65);
+
+      const tGain = ctx.createGain();
+      tGain.gain.setValueAtTime(0.82, now);
+      tGain.gain.exponentialRampToValueAtTime(0.001, now + 1.2);
+
+      thunderSrc.connect(lp);
+      lp.connect(tGain);
+      subOsc.connect(tGain);
+      tGain.connect(sfxGain);
+
+      thunderSrc.start(now, 0, 1.25);
+      subOsc.start(now);
+      subOsc.stop(now + 0.7);
+    }
+
+    // Layer C: Stadium Crowd Roar Eruption!
+    triggerCrowdCheer(0.46, 1.45);
+  }
+
+  /**
+   * Realistic Multi-Formant Stadium Crowd Roar / Cheer Swell
+   */
+  function triggerCrowdCheer(peakGain = 0.4, durationSec = 1.2) {
+    if (sfxVolume <= 0.01 || !pinkNoiseBuf) return;
+    ensureContext();
+    const now = ctx.currentTime;
+
+    // Three vocal formant bands (550Hz, 1150Hz, 2350Hz) simulate thousands of cheering voices
+    const formants = [
+      { freq: 540, q: 2.2, weight: 0.5 },
+      { freq: 1180, q: 2.6, weight: 0.65 },
+      { freq: 2350, q: 3.0, weight: 0.35 }
+    ];
+
+    const env = ctx.createGain();
+    env.gain.setValueAtTime(0.005, now);
+    env.gain.linearRampToValueAtTime(peakGain, now + 0.14);
+    env.gain.setValueAtTime(peakGain * 0.92, now + durationSec * 0.45);
+    env.gain.exponentialRampToValueAtTime(0.001, now + durationSec);
+    env.connect(sfxGain);
+
+    formants.forEach((fm, idx) => {
+      const src = ctx.createBufferSource();
+      src.buffer = pinkNoiseBuf;
+      src.loop = true;
+      src.playbackRate.value = 0.94 + idx * 0.06;
+
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(fm.freq * 0.92, now);
+      bp.frequency.linearRampToValueAtTime(fm.freq * 1.08, now + durationSec * 0.6);
+      bp.Q.value = fm.q;
+
+      const fg = ctx.createGain();
+      fg.gain.value = fm.weight;
+
+      src.connect(bp);
+      bp.connect(fg);
+      fg.connect(env);
+      src.start(now, idx * 0.35);
+      src.stop(now + durationSec + 0.05);
     });
+  }
+
+  /**
+   * 6. Multiplier Up (`2x`, `3x`, `4x`) Tube-Amp Power-Chord Thump!
+   */
+  function playMultiplierUp(tier) {
+    if (sfxVolume <= 0.01) return;
+    ensureContext();
+    const now = ctx.currentTime;
+
+    // Power-chord roots rising with tier: E2 (2x) -> A2 (3x) -> D3 (4x)
+    const roots = { 2: 82.41, 3: 110.0, 4: 146.83 };
+    const root = roots[tier] || 110.0;
+
+    const shaper = ctx.createWaveShaper();
+    shaper.curve = hardClipCurve;
+
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(1900, now);
+    lp.frequency.exponentialRampToValueAtTime(420, now + 0.22);
+
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.24, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+
+    // Root + Perfect Fifth power chord
+    [root, root * 1.498].forEach((f) => {
+      const osc = ctx.createOscillator();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(f, now);
+      osc.connect(shaper);
+      osc.start(now);
+      osc.stop(now + 0.25);
+    });
+
+    shaper.connect(lp);
+    lp.connect(g);
+    g.connect(sfxGain);
+
+    if (tier === 4) {
+      triggerCrowdCheer(0.22, 0.7);
+    }
+  }
+
+  /**
+   * 7. Mechanical Amp Footswitch / Pick Click for Menu Buttons
+   */
+  function playUiSwitch() {
+    if (sfxVolume <= 0.01 || !whiteNoiseBuf) return;
+    ensureContext();
+    const now = ctx.currentTime;
+
+    const src = ctx.createBufferSource();
+    src.buffer = whiteNoiseBuf;
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(2200, now);
+    bp.Q.value = 3.0;
+
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.22, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.028);
+
+    src.connect(bp);
+    bp.connect(g);
+    g.connect(sfxGain);
+    src.start(now, 0, 0.03);
   }
 
   function playFailScratch() {
     if (sfxVolume <= 0.01) return;
     ensureContext();
     const now = ctx.currentTime;
-    const osc = ctx.createOscillator();
+
+    const shaper = ctx.createWaveShaper();
+    shaper.curve = hardClipCurve;
     const g = ctx.createGain();
-    osc.type = 'sawtooth';
-    osc.frequency.setValueAtTime(340, now);
-    osc.frequency.exponentialRampToValueAtTime(38, now + 0.55);
     g.gain.setValueAtTime(0.38, now);
-    g.gain.exponentialRampToValueAtTime(0.001, now + 0.56);
-    osc.connect(g);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.72);
+
+    [293.66, 415.3].forEach((f) => {
+      const osc = ctx.createOscillator();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(f, now);
+      osc.frequency.exponentialRampToValueAtTime(32, now + 0.7);
+      osc.connect(shaper);
+      osc.start(now);
+      osc.stop(now + 0.73);
+    });
+    shaper.connect(g);
     g.connect(sfxGain);
-    osc.start(now);
-    osc.stop(now + 0.58);
   }
 
   function playCalibrationTick(isAccent = false) {
@@ -620,11 +903,14 @@
       addSynthGuitarNote(gL, gR, sr, noteSec, noteLenSec, pitch, isChorus && stepInBar % stepsPerBeat === 0);
     }
 
-    const sp1Tick = 4 * 4 * res;
+    // Put first Star Power phrase right on Bar 1 so players experience 3D Star Gems & Lightning immediately!
+    const sp0Tick = 1 * 4 * res;
+    const sp1Tick = 5 * 4 * res;
     const sp2Tick = 10 * 4 * res;
     const soloStartTick = Math.floor(def.bars * 0.55) * 4 * res;
     const soloEndTick = (def.bars - 3) * 4 * res;
     const spMarkers = [
+      `  ${sp0Tick} = S 2 ${res * 6}`,
       `  ${sp1Tick} = S 2 ${res * 8}`,
       `  ${sp2Tick} = S 2 ${res * 8}`,
       `  ${soloStartTick} = E solo`,
@@ -672,6 +958,7 @@ ${spMarkers.join('\n')}
 [EasySingle]
 {
 ${easyLines.join('\n')}
+  ${sp0Tick} = S 2 ${res * 6}
   ${sp1Tick} = S 2 ${res * 8}
 }
 `;
@@ -749,8 +1036,14 @@ ${easyLines.join('\n')}
     setSfxVolume,
     setMuteOnMiss,
     playMissClack,
-    playStarPowerReady,
+    playStarNoteSpark,
+    playStarPowerPhraseAward,
+    playStarPowerReady: () => playStarPowerPhraseAward(true),
+    playWhammyElectricSizzle,
     playStarPowerDeploy,
+    playMultiplierUp,
+    playUiSwitch,
+    triggerCrowdCheer,
     playFailScratch,
     playCalibrationTick,
     getBuiltinSongs,

@@ -1,11 +1,6 @@
 /* ==========================================================================
-   LEGENDS OF FRET — Physical 3D Guitar Hero III Highway & Extruded Gem Renderer
-   Features:
-   - Extruded 3D conical pucks with chrome base rims, directional highlights,
-     recessed black strum rings, luminous ivory HOPO domes & dark-core Taps
-   - Chunky brushed-gunmetal/chrome strikeline fret sockets with physical pistons
-   - Rosewood neck with pearl inlays, steel fretwires & horizon stage-fog veil
-   - Stylized upward flame tongues on hit + physical highway shudder on overstrum!
+   LEGENDS OF FRET — Physical 3D Guitar Hero III Highway, 3D Star Gems &
+   High-Voltage Forked Lightning Renderer
    ========================================================================== */
 
 (function () {
@@ -37,6 +32,7 @@
 
   const OPEN_COLOR = '#a828e6';
   const SP_CYAN = '#38e8ff';
+  const SP_CYAN_LIGHT = '#d6fbff';
   const SP_CYAN_DARK = '#084e66';
 
   const PERSP_K = 2.65;
@@ -52,8 +48,14 @@
   const sparks = [];
   const shockwaves = [];
   const timingPopups = [];
+  const lightningBolts = []; // Active forked lightning arcs!
   const pistonBounce = [0, 0, 0, 0, 0];
+
   let shudderTimer = 0;
+  let screenFlashAlpha = 0;
+  let railFlickerClock = 0;
+  let cachedRailPointsL = [];
+  let cachedRailPointsR = [];
   let currentLefty = false;
 
   function init(canvasEl) {
@@ -98,12 +100,268 @@
     return { centerX, yTop, yStrike, halfWStrike };
   }
 
+  function getStarPowerMeterTargetPos() {
+    const spEl = document.getElementById('hud-sp-card');
+    if (spEl) {
+      const rect = spEl.getBoundingClientRect();
+      if (rect.width > 0) {
+        return { x: rect.left + rect.width * 0.5, y: rect.top + rect.height * 0.5 };
+      }
+    }
+    const leftBase = Math.max(16, width * 0.5 - 460);
+    return { x: leftBase + 112, y: height - 175 };
+  }
+
+  /* ==================== FRACTAL FORKED LIGHTNING GENERATOR ==================== */
+
+  function generateJaggedPath(x1, y1, x2, y2, displacement, segments = 12, bowY = 0) {
+    const pts = [];
+    for (let i = 0; i <= segments; i++) {
+      const t = i / segments;
+      const bx = x1 + (x2 - x1) * t;
+      const by = y1 + (y2 - y1) * t + Math.sin(t * Math.PI) * bowY;
+      if (i === 0 || i === segments) {
+        pts.push({ x: bx, y: by });
+      } else {
+        const dx = x2 - x1;
+        const dy = y2 - y1;
+        const len = Math.hypot(dx, dy) || 1;
+        const nx = -dy / len;
+        const ny = dx / len;
+        const env = Math.sin(t * Math.PI);
+        const jitter = (Math.random() * 2 - 1) * displacement * env;
+        pts.push({
+          x: bx + nx * jitter + (Math.random() - 0.5) * displacement * 0.25,
+          y: by + ny * jitter + (Math.random() - 0.5) * displacement * 0.25
+        });
+      }
+    }
+    return pts;
+  }
+
+  function spawnLightningBolt({ x1, y1, x2, y2, displacement = 34, widthScale = 1.0, duration = 0.34, forks = 2, bowY = 0, color = SP_CYAN }) {
+    const buildBranches = () => {
+      const main = generateJaggedPath(x1, y1, x2, y2, displacement, 13, bowY);
+      const subForks = [];
+      for (let f = 0; f < forks; f++) {
+        const idx = 2 + Math.floor(Math.random() * (main.length - 5));
+        const origin = main[idx];
+        const angle = Math.atan2(y2 - y1, x2 - x1) + (Math.random() > 0.5 ? 1 : -1) * (0.45 + Math.random() * 0.55);
+        const forkLen = Math.hypot(x2 - x1, y2 - y1) * (0.24 + Math.random() * 0.22);
+        subForks.push(
+          generateJaggedPath(
+            origin.x,
+            origin.y,
+            origin.x + Math.cos(angle) * forkLen,
+            origin.y + Math.sin(angle) * forkLen,
+            displacement * 0.55,
+            6,
+            0
+          )
+        );
+      }
+      return { main, subForks };
+    };
+
+    const built = buildBranches();
+    lightningBolts.push({
+      ...built,
+      rebuild: buildBranches,
+      flickerTimer: 0.032,
+      widthScale,
+      color,
+      life: 1.0,
+      decay: 1 / Math.max(0.08, duration)
+    });
+  }
+
   /**
-   * Spawn Guitar Hero stylized upward flame tongues + hot embers
+   * 1. Mini electric sparks whenever you hit ANY Star Gem inside a Star Power phrase!
    */
-  function triggerHitEffect(lanes, isStarPowerActive, timingOffsetMs, showTimingPopup) {
+  function triggerStarNoteArc(lanes) {
     const geom = getHighwayGeometry();
     const isOpen = lanes.length === 1 && lanes[0] === 7;
+    const targets = isOpen ? [0, 2, 4] : lanes;
+
+    for (const lane of targets) {
+      if (lane < 0 || lane > 4) continue;
+      const sx = laneCenterX(lane, geom.yStrike, geom.halfWStrike, geom.centerX, currentLefty);
+      const sy = geom.yStrike;
+      for (let k = 0; k < 2; k++) {
+        spawnLightningBolt({
+          x1: sx,
+          y1: sy,
+          x2: sx + (Math.random() - 0.5) * 95,
+          y2: sy - 65 - Math.random() * 75,
+          displacement: 18,
+          widthScale: 0.72,
+          duration: 0.16,
+          forks: 1
+        });
+      }
+    }
+  }
+
+  /**
+   * 2. HUGE GUITAR HERO LIGHTNING PHRASE COMPLETION!
+   * Jagged forked lightning erupts from the hit Star fret(s) AND arcs directly
+   * into the Star Power Meter on the left of the stage!
+   */
+  function triggerStarPhraseLightning(lanes) {
+    const geom = getHighwayGeometry();
+    const meterPos = getStarPowerMeterTargetPos();
+    const isOpen = lanes.length === 1 && lanes[0] === 7;
+    const targets = isOpen ? [0, 2, 4] : lanes;
+
+    screenFlashAlpha = Math.max(screenFlashAlpha, 0.34);
+
+    // Pulse the Star Power meter housing bright electric cyan-white
+    const spCard = document.getElementById('hud-sp-card');
+    if (spCard) {
+      spCard.classList.remove('sp-jolt');
+      void spCard.offsetWidth;
+      spCard.classList.add('sp-jolt');
+    }
+
+    for (const lane of targets) {
+      if (lane < 0 || lane > 4) continue;
+      const sx = laneCenterX(lane, geom.yStrike, geom.halfWStrike, geom.centerX, currentLefty);
+      const sy = geom.yStrike;
+
+      // Twin high-voltage bolts arcing upward & slamming into the Star Power Meter!
+      spawnLightningBolt({
+        x1: sx,
+        y1: sy,
+        x2: meterPos.x,
+        y2: meterPos.y,
+        displacement: 42,
+        widthScale: 1.35,
+        duration: 0.44,
+        forks: 3,
+        bowY: -95
+      });
+      spawnLightningBolt({
+        x1: sx,
+        y1: sy,
+        x2: meterPos.x,
+        y2: meterPos.y + 18,
+        displacement: 28,
+        widthScale: 0.9,
+        duration: 0.36,
+        forks: 2,
+        bowY: -45
+      });
+
+      // Vertical skyward lightning burst out of the fret socket!
+      spawnLightningBolt({
+        x1: sx,
+        y1: sy,
+        x2: sx + (Math.random() - 0.5) * 70,
+        y2: geom.yTop + 20,
+        displacement: 36,
+        widthScale: 1.15,
+        duration: 0.38,
+        forks: 3
+      });
+    }
+
+    // Electric burst sparks around the Star Power Meter itself!
+    for (let i = 0; i < 16; i++) {
+      const ang = Math.random() * Math.PI * 2;
+      const spd = 80 + Math.random() * 190;
+      sparks.push({
+        x: meterPos.x,
+        y: meterPos.y,
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd,
+        size: 3 + Math.random() * 4,
+        color: i % 2 === 0 ? '#ffffff' : SP_CYAN,
+        life: 1.0,
+        decay: 2.6
+      });
+    }
+  }
+
+  /**
+   * 3. Whammying a Star Power Sustain: Continuous electric arc feeding the meter!
+   */
+  let whammyArcCooldown = 0;
+  function triggerWhammyLightning(lanes, dt) {
+    whammyArcCooldown -= dt;
+    if (whammyArcCooldown > 0) return;
+    whammyArcCooldown = 0.075;
+
+    const geom = getHighwayGeometry();
+    const meterPos = getStarPowerMeterTargetPos();
+    const lane = (lanes[0] === 7 || lanes[0] === undefined) ? 2 : lanes[0];
+    const sx = laneCenterX(lane, geom.yStrike, geom.halfWStrike, geom.centerX, currentLefty);
+
+    spawnLightningBolt({
+      x1: sx,
+      y1: geom.yStrike,
+      x2: meterPos.x,
+      y2: meterPos.y,
+      displacement: 26,
+      widthScale: 0.78,
+      duration: 0.12,
+      forks: 1,
+      bowY: -55
+    });
+  }
+
+  /**
+   * 4. DEPLOYING STAR POWER! Giant Sky-to-Strikeline Twin Thunderbolts!
+   */
+  function triggerStarPowerDeployLightning() {
+    const geom = getHighwayGeometry();
+    screenFlashAlpha = 0.62;
+    shudderTimer = 0.18;
+
+    const leftX = geom.centerX - geom.halfWStrike * 0.92;
+    const rightX = geom.centerX + geom.halfWStrike * 0.92;
+
+    spawnLightningBolt({
+      x1: leftX - 60,
+      y1: -10,
+      x2: leftX,
+      y2: geom.yStrike,
+      displacement: 52,
+      widthScale: 1.7,
+      duration: 0.52,
+      forks: 4
+    });
+    spawnLightningBolt({
+      x1: rightX + 60,
+      y1: -10,
+      x2: rightX,
+      y2: geom.yStrike,
+      displacement: 52,
+      widthScale: 1.7,
+      duration: 0.52,
+      forks: 4
+    });
+    // Cross-strikeline arc connecting all 5 sockets!
+    spawnLightningBolt({
+      x1: leftX,
+      y1: geom.yStrike,
+      x2: rightX,
+      y2: geom.yStrike,
+      displacement: 24,
+      widthScale: 1.35,
+      duration: 0.45,
+      forks: 2
+    });
+  }
+
+  /* ==================== HIT FLAMES & OVERSTRUM EFFECTS ==================== */
+
+  function triggerHitEffect(lanes, isStarPowerActive, timingOffsetMs, showTimingPopup, isStarNote = false) {
+    const geom = getHighwayGeometry();
+    const isOpen = lanes.length === 1 && lanes[0] === 7;
+
+    if (isStarNote || isStarPowerActive) {
+      triggerStarNoteArc(lanes);
+    }
 
     if (isOpen) {
       for (let l = 0; l < 5; l++) {
@@ -131,7 +389,7 @@
           y: geom.yStrike,
           rx: geom.halfWStrike * 0.16,
           ry: 9,
-          color: col,
+          color: isStarNote ? SP_CYAN : col,
           life: 1.0
         });
       }
@@ -150,9 +408,6 @@
     }
   }
 
-  /**
-   * Physical overstrum feedback: brief fretboard shudder + dull string-clank sparks
-   */
   function triggerOverstrumEffect(specificLane = -1) {
     shudderTimer = 0.12;
     const geom = getHighwayGeometry();
@@ -206,16 +461,19 @@
     sparks.length = 0;
     shockwaves.length = 0;
     timingPopups.length = 0;
+    lightningBolts.length = 0;
     shudderTimer = 0;
+    screenFlashAlpha = 0;
   }
+
+  /* ==================== MAIN RENDER PIPELINE ==================== */
 
   function renderFrame(state, dt) {
     if (!ctx) return;
     ctx.clearRect(0, 0, width, height);
 
-    if (shudderTimer > 0) {
-      shudderTimer = Math.max(0, shudderTimer - dt);
-    }
+    if (shudderTimer > 0) shudderTimer = Math.max(0, shudderTimer - dt);
+    if (screenFlashAlpha > 0) screenFlashAlpha = Math.max(0, screenFlashAlpha - dt * 2.2);
 
     const {
       songTime,
@@ -234,10 +492,25 @@
     currentLefty = Boolean(leftyFlip);
     const geom = getHighwayGeometry();
 
-    // 1. 3D Rosewood Neck & Tarnished Brass Binding Rails
-    drawFretboard(geom, songTime, visibleSec, spActive, soloActive, scrollOffset);
+    // Optional lightning flash glow across the stage backdrop
+    if (screenFlashAlpha > 0.005) {
+      ctx.save();
+      const flashGrad = ctx.createRadialGradient(
+        geom.centerX, geom.yStrike * 0.6, 40,
+        geom.centerX, geom.yStrike * 0.6, Math.max(width, height) * 0.75
+      );
+      flashGrad.addColorStop(0, `rgba(185, 250, 255, ${screenFlashAlpha * 0.65})`);
+      flashGrad.addColorStop(0.5, `rgba(45, 225, 255, ${screenFlashAlpha * 0.28})`);
+      flashGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = flashGrad;
+      ctx.fillRect(0, 0, width, height);
+      ctx.restore();
+    }
 
-    // 2. Brushed Steel Fretwires (Measure & Beat lines)
+    // 1. 3D Rosewood Neck & Tarnished Brass Binding Rails
+    drawFretboard(geom, songTime, visibleSec, spActive, soloActive, scrollOffset, dt);
+
+    // 2. Brushed Steel Fretwires
     drawBeatLines(geom, beatLines, songTime, visibleSec, spActive);
 
     // 3. Collect visible notes
@@ -262,29 +535,27 @@
     // 5. Chunky Chrome Strikeline Fret Sockets
     drawStrikelineSockets(geom, heldFrets, spActive, currentLefty, dt);
 
-    // 6. Extruded 3D Gems Back-to-Front
+    // 6. Extruded 3D Gems (and 3D 5-Pointed Star Gems!) Back-to-Front
     for (let i = visibleNotes.length - 1; i >= 0; i--) {
       const { note, uHead } = visibleNotes[i];
       if (note.hit || uHead < -0.15) continue;
       drawExtrudedGem(geom, note, uHead, spActive, currentLefty);
     }
 
-    // 7. Horizon Fog Veil so notes emerge organically from stage darkness
+    // 7. Horizon Fog Veil
     drawHorizonVeil(geom);
 
-    // 8. Hit Flames, Sparks & Popups
+    // 8. Hit Flames, High-Voltage Forked Lightning Bolts, Sparks & Popups
     updateAndDrawEffects(dt);
   }
 
-  function drawFretboard(geom, songTime, visibleSec, spActive, soloActive, scrollOffset) {
+  function drawFretboard(geom, songTime, visibleSec, spActive, soloActive, scrollOffset, dt) {
     const pTop = projectDepth(1.0, geom);
     const pBot = projectDepth(-0.14, geom);
 
     ctx.save();
-
-    // Heavy wooden neck drop shadow on stage
-    ctx.shadowBlur = spActive ? 32 : 24;
-    ctx.shadowColor = spActive ? 'rgba(56, 232, 255, 0.55)' : 'rgba(0, 0, 0, 0.95)';
+    ctx.shadowBlur = spActive ? 38 : 24;
+    ctx.shadowColor = spActive ? 'rgba(56, 232, 255, 0.72)' : 'rgba(0, 0, 0, 0.95)';
 
     ctx.beginPath();
     ctx.moveTo(geom.centerX - pTop.halfW, pTop.y);
@@ -295,9 +566,9 @@
 
     const boardGrad = ctx.createLinearGradient(0, pTop.y, 0, pBot.y);
     if (spActive) {
-      boardGrad.addColorStop(0, 'rgba(6, 20, 28, 0.92)');
-      boardGrad.addColorStop(0.5, 'rgba(10, 30, 44, 0.96)');
-      boardGrad.addColorStop(1, 'rgba(6, 16, 24, 0.99)');
+      boardGrad.addColorStop(0, 'rgba(6, 22, 32, 0.94)');
+      boardGrad.addColorStop(0.5, 'rgba(10, 34, 50, 0.97)');
+      boardGrad.addColorStop(1, 'rgba(5, 16, 26, 0.99)');
     } else {
       boardGrad.addColorStop(0, '#1a110c');
       boardGrad.addColorStop(0.45, '#241610');
@@ -310,7 +581,6 @@
     ctx.save();
     ctx.clip();
 
-    // Subtle longitudinal wood-grain streaks & wound guitar strings
     const sideVignette = ctx.createLinearGradient(geom.centerX - pBot.halfW, 0, geom.centerX + pBot.halfW, 0);
     sideVignette.addColorStop(0, 'rgba(0,0,0,0.45)');
     sideVignette.addColorStop(0.14, 'rgba(0,0,0,0)');
@@ -319,7 +589,7 @@
     ctx.fillStyle = sideVignette;
     ctx.fillRect(geom.centerX - pBot.halfW, pTop.y, pBot.halfW * 2, pBot.y - pTop.y);
 
-    // Scrolling rosewood fret spaces & aged mother-of-pearl oval inlays
+    // Rosewood fret spaces & mother-of-pearl inlays
     const bandStep = 0.16;
     const rawIdxBase = Math.floor((scrollOffset || songTime) / (visibleSec * bandStep));
     const phase = (((scrollOffset || songTime) / visibleSec) % bandStep + bandStep) % bandStep;
@@ -327,13 +597,13 @@
     for (let u = 1.0 - phase; u > -0.14; u -= bandStep) {
       const p1 = projectDepth(u, geom);
       const p2 = projectDepth(u - bandStep * 0.5, geom);
-      ctx.fillStyle = spActive ? 'rgba(56, 232, 255, 0.03)' : 'rgba(210, 150, 85, 0.022)';
+      ctx.fillStyle = spActive ? 'rgba(56, 232, 255, 0.035)' : 'rgba(210, 150, 85, 0.022)';
       ctx.fillRect(geom.centerX - p2.halfW, p1.y, p2.halfW * 2, p2.y - p1.y);
 
       const fretNum = Math.abs(rawIdxBase - stepCounter);
       const midY = (p1.y + p2.y) * 0.5;
       const midScale = (p1.scale + p2.scale) * 0.5;
-      ctx.fillStyle = 'rgba(232, 218, 190, 0.14)';
+      ctx.fillStyle = spActive ? 'rgba(170, 245, 255, 0.18)' : 'rgba(232, 218, 190, 0.14)';
       if (fretNum % 4 === 0) {
         ctx.beginPath();
         ctx.ellipse(geom.centerX - p1.halfW * 0.39, midY, 10 * midScale, 4.2 * midScale, 0, 0, Math.PI * 2);
@@ -347,7 +617,6 @@
       stepCounter++;
     }
 
-    // 4 subtle lane dividers + 5 steel guitar strings down lane centers
     for (let div = 1; div <= 4; div++) {
       const norm = -0.975 + div * 0.39;
       ctx.beginPath();
@@ -364,8 +633,7 @@
       ctx.beginPath();
       ctx.moveTo(topX, pTop.y);
       ctx.lineTo(botX, pBot.y);
-      ctx.strokeStyle = spActive ? 'rgba(130, 240, 255, 0.16)' : 'rgba(215, 200, 180, 0.13)';
-      // Low E/A strings slightly thicker than high B/e strings!
+      ctx.strokeStyle = spActive ? 'rgba(130, 240, 255, 0.20)' : 'rgba(215, 200, 180, 0.13)';
       const gaugeIdx = currentLefty ? (4 - lane) : lane;
       ctx.lineWidth = 2.1 - gaugeIdx * 0.25;
       ctx.stroke();
@@ -373,7 +641,7 @@
 
     ctx.restore();
 
-    // Outer Wood/Brass Neck Binding Rails (3D double-bevel edge)
+    // Neck Side Binding Rails
     ctx.strokeStyle = '#050404';
     ctx.lineWidth = 8;
     ctx.beginPath();
@@ -385,13 +653,33 @@
 
     const railColor = spActive ? SP_CYAN : (soloActive ? '#f2c96b' : '#c99b42');
     ctx.strokeStyle = railColor;
-    ctx.lineWidth = 3.6;
+    ctx.lineWidth = spActive ? 4.2 : 3.6;
     ctx.beginPath();
     ctx.moveTo(geom.centerX - pTop.halfW, pTop.y);
     ctx.lineTo(geom.centerX - pBot.halfW, pBot.y);
     ctx.moveTo(geom.centerX + pTop.halfW, pTop.y);
     ctx.lineTo(geom.centerX + pBot.halfW, pBot.y);
     ctx.stroke();
+
+    // Live Crackling Rail Electricity along both side rails while Star Power is active!
+    if (spActive) {
+      railFlickerClock -= dt;
+      if (railFlickerClock <= 0 || !cachedRailPointsL.length) {
+        railFlickerClock = 0.038;
+        cachedRailPointsL = generateJaggedPath(
+          geom.centerX - pTop.halfW, pTop.y,
+          geom.centerX - pBot.halfW, pBot.y,
+          16, 16, 0
+        );
+        cachedRailPointsR = generateJaggedPath(
+          geom.centerX + pTop.halfW, pTop.y,
+          geom.centerX + pBot.halfW, pBot.y,
+          16, 16, 0
+        );
+      }
+      drawElectricPolyline(cachedRailPointsL, 0.85, 0.9, SP_CYAN);
+      drawElectricPolyline(cachedRailPointsR, 0.85, 0.9, SP_CYAN);
+    }
 
     ctx.restore();
   }
@@ -434,7 +722,6 @@
       const u = (bl.time - songTime) / visibleSec;
       const p = projectDepth(u, geom);
 
-      // Steel fretwire shadow + metallic highlight
       ctx.beginPath();
       ctx.moveTo(geom.centerX - p.halfW + 3, p.y + 1.2 * p.scale);
       ctx.lineTo(geom.centerX + p.halfW - 3, p.y + 1.2 * p.scale);
@@ -469,7 +756,7 @@
     if (note.isOpen) {
       const col = isDropped
         ? 'rgba(90, 85, 85, 0.30)'
-        : (spActive || note.isStarPower ? 'rgba(56, 232, 255, 0.52)' : 'rgba(168, 40, 230, 0.50)');
+        : (spActive || note.isStarPower ? 'rgba(56, 232, 255, 0.55)' : 'rgba(168, 40, 230, 0.50)');
       const p1 = projectDepth(uStart, geom);
       const p2 = projectDepth(uEnd, geom);
       ctx.beginPath();
@@ -484,7 +771,7 @@
     }
 
     for (const lane of note.lanes) {
-      const baseCol = spActive ? SP_CYAN : LANE_COLORS[lane];
+      const baseCol = (spActive || (note.isStarPower && isHeldActive)) ? SP_CYAN : LANE_COLORS[lane];
       const leftPts = [];
       const rightPts = [];
 
@@ -495,10 +782,10 @@
         let cx = laneCenterX(lane, p.y, p.halfW, geom.centerX, leftyFlip);
 
         if (vibrate > 0) {
-          cx += Math.sin(frac * 13 - songTime * 32) * vibrate * 15 * p.scale;
+          cx += Math.sin(frac * 13 - songTime * 32) * vibrate * 16 * p.scale;
         }
 
-        const ribbonHalfW = (isHeldActive ? 0.082 : 0.062) * p.halfW;
+        const ribbonHalfW = (isHeldActive ? 0.084 : 0.062) * p.halfW;
         leftPts.push({ x: cx - ribbonHalfW, y: p.y });
         rightPts.push({ x: cx + ribbonHalfW, y: p.y });
       }
@@ -530,21 +817,17 @@
           else ctx.lineTo(mx, leftPts[i].y);
         }
         ctx.strokeStyle = '#fff9e6';
-        ctx.globalAlpha = isHeldActive ? 0.9 : 0.42;
-        ctx.lineWidth = isHeldActive ? 3.0 : 1.5;
+        ctx.globalAlpha = isHeldActive ? 0.92 : 0.42;
+        ctx.lineWidth = isHeldActive ? 3.2 : 1.5;
         ctx.stroke();
       }
       ctx.restore();
     }
   }
 
-  /**
-   * Chunky 3D Brushed-Chrome Strikeline Fret Receivers (GH3 Physical Socket Style)
-   */
   function drawStrikelineSockets(geom, heldFrets, spActive, leftyFlip, dt) {
     ctx.save();
 
-    // Recessed metal crossbar connecting the 5 sockets
     ctx.beginPath();
     ctx.moveTo(geom.centerX - geom.halfWStrike * 0.97, geom.yStrike + 2);
     ctx.lineTo(geom.centerX + geom.halfWStrike * 0.97, geom.yStrike + 2);
@@ -573,13 +856,11 @@
       const darkCol = spActive ? SP_CYAN_DARK : LANE_DARK[lane];
       const bScale = 1 + pistonBounce[lane] * 0.14;
 
-      // 1. Cast shadow under socket
       ctx.beginPath();
       ctx.ellipse(cx, geom.yStrike + 5, rx * 1.08 * bScale, ry * 1.12 * bScale, 0, 0, Math.PI * 2);
       ctx.fillStyle = 'rgba(0, 0, 0, 0.78)';
       ctx.fill();
 
-      // 2. Brushed Gunmetal/Chrome Outer Bezel Housing
       const bezelGrad = ctx.createLinearGradient(cx, geom.yStrike - ry, cx, geom.yStrike + ry);
       bezelGrad.addColorStop(0, '#cfc8bc');
       bezelGrad.addColorStop(0.5, '#59524a');
@@ -593,7 +874,6 @@
       ctx.strokeStyle = '#090807';
       ctx.stroke();
 
-      // 3. Colored Fret Ring inside Bezel
       ctx.beginPath();
       ctx.ellipse(cx, geom.yStrike, rx * 0.88 * bScale, ry * 0.88 * bScale, 0, 0, Math.PI * 2);
       ctx.fillStyle = isHeld ? col : darkCol;
@@ -602,7 +882,6 @@
       ctx.strokeStyle = col;
       ctx.stroke();
 
-      // 4. Inner Socket Well / Raised Lit Piston Cap
       if (isHeld || pistonBounce[lane] > 0.15) {
         const capY = geom.yStrike - (isHeld ? 4.5 : 2.5);
         ctx.save();
@@ -624,7 +903,6 @@
         ctx.fillStyle = '#0e0c0b';
         ctx.fill();
 
-        // Subtle metallic center reflection inside idle socket
         ctx.beginPath();
         ctx.ellipse(cx, geom.yStrike + 1, rx * 0.34, ry * 0.30, 0, 0, Math.PI * 2);
         ctx.fillStyle = 'rgba(255, 245, 230, 0.08)';
@@ -635,26 +913,103 @@
     ctx.restore();
   }
 
+  /* ==================== 3D EXTRUDED GEMS & TRUE 3D STAR GEMS ==================== */
+
+  function traceStarPath(c, cx, cy, rx, ry, innerRatio = 0.46) {
+    c.beginPath();
+    const spikes = 5;
+    for (let i = 0; i < spikes * 2; i++) {
+      const rFactor = i % 2 === 0 ? 1.0 : innerRatio;
+      const angle = (i * Math.PI) / spikes - Math.PI / 2;
+      const x = cx + Math.cos(angle) * rx * rFactor;
+      const y = cy + Math.sin(angle) * ry * rFactor;
+      if (i === 0) c.moveTo(x, y);
+      else c.lineTo(x, y);
+    }
+    c.closePath();
+  }
+
   /**
-   * True 3D Extruded Conical Guitar Hero Note Gems
+   * Authentic 3D Extruded 5-Pointed Guitar Hero Star Gem!
    */
+  function drawExtrudedStarGem(cx, y, rx, ry, lift, scale, note, baseCol, lightCol, darkCol) {
+    const sRx = rx * 1.24;
+    const sRy = ry * 1.28;
+
+    // 1. Star drop shadow on rosewood neck
+    traceStarPath(ctx, cx, y + 4.5 * scale, sRx * 1.05, sRy * 1.06, 0.46);
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.78)';
+    ctx.fill();
+
+    // 2. Chrome/Silver Metallic Base Star Rim with subtle electric aura
+    ctx.save();
+    ctx.shadowBlur = 14 * scale;
+    ctx.shadowColor = SP_CYAN;
+    traceStarPath(ctx, cx, y + 1.5 * scale, sRx, sRy, 0.46);
+    ctx.fillStyle = '#252830';
+    ctx.fill();
+    ctx.lineWidth = Math.max(1.4, 2.6 * scale);
+    ctx.strokeStyle = '#e0f7ff';
+    ctx.stroke();
+    ctx.restore();
+
+    // 3. Elevated 3D Colored Star Body
+    const bodyGrad = ctx.createLinearGradient(cx - sRx, y - lift, cx + sRx, y + sRy);
+    bodyGrad.addColorStop(0, note.isTap ? '#1b2432' : lightCol);
+    bodyGrad.addColorStop(0.5, note.isTap ? '#101620' : baseCol);
+    bodyGrad.addColorStop(1, note.isTap ? '#070a10' : darkCol);
+
+    traceStarPath(ctx, cx, y - lift * 0.45, sRx * 0.90, sRy * 0.90, 0.47);
+    ctx.fillStyle = bodyGrad;
+    ctx.fill();
+    ctx.lineWidth = Math.max(1.2, 2.2 * scale);
+    ctx.strokeStyle = note.isTap ? baseCol : '#ffffff';
+    ctx.stroke();
+
+    // 4. Top Crown of the 3D Star (HOPO glowing white star dome vs Strum black-ring star cap vs Tap dark core)
+    const crownY = y - lift * 0.95;
+    if (note.isTap) {
+      traceStarPath(ctx, cx, crownY, sRx * 0.54, sRy * 0.54, 0.48);
+      ctx.fillStyle = '#070a10';
+      ctx.fill();
+      ctx.lineWidth = Math.max(1.2, 2.2 * scale);
+      ctx.strokeStyle = SP_CYAN;
+      ctx.stroke();
+    } else if (note.isHopo) {
+      ctx.save();
+      ctx.shadowBlur = 15 * scale;
+      ctx.shadowColor = '#ffffff';
+      traceStarPath(ctx, cx, crownY - 1 * scale, sRx * 0.66, sRy * 0.66, 0.50);
+      ctx.fillStyle = '#ffffff';
+      ctx.fill();
+      ctx.restore();
+    } else {
+      // Strum Star: Recessed dark star ring + raised bright ivory inner star!
+      traceStarPath(ctx, cx, crownY, sRx * 0.56, sRy * 0.56, 0.48);
+      ctx.fillStyle = '#0d0c10';
+      ctx.fill();
+
+      traceStarPath(ctx, cx, crownY - 1.4 * scale, sRx * 0.36, sRy * 0.36, 0.50);
+      ctx.fillStyle = '#fffdf5';
+      ctx.fill();
+    }
+  }
+
   function drawExtrudedGem(geom, note, u, spActive, leftyFlip) {
     const p = projectDepth(u, geom);
     ctx.save();
     if (note.missed) ctx.globalAlpha = 0.36;
 
-    // 1. Open Note (3D bevelled metallic purple/brass bar spanning neck)
+    // 1. Open Note Bar (with live electric filament across Star Power Open Notes!)
     if (note.isOpen) {
       const barHalfW = p.halfW * 0.87;
       const barH = Math.max(6, 16 * p.scale);
       const col = spActive || note.isStarPower ? SP_CYAN : OPEN_COLOR;
 
-      // Contact shadow
       roundRect(ctx, geom.centerX - barHalfW, p.y - barH * 0.3 + 4 * p.scale, barHalfW * 2, barH, barH * 0.45);
       ctx.fillStyle = 'rgba(0,0,0,0.75)';
       ctx.fill();
 
-      // Main 3D bar
       roundRect(ctx, geom.centerX - barHalfW, p.y - barH * 0.65, barHalfW * 2, barH, barH * 0.45);
       ctx.fillStyle = note.isTap ? '#11131a' : col;
       ctx.fill();
@@ -662,10 +1017,18 @@
       ctx.strokeStyle = (note.isHopo || note.isStarPower) ? '#fffef5' : '#e6c8ff';
       ctx.stroke();
 
-      // Top ridge highlight
       roundRect(ctx, geom.centerX - barHalfW * 0.84, p.y - barH * 0.38, barHalfW * 1.68, barH * 0.38, barH * 0.2);
       ctx.fillStyle = note.isTap ? col : '#ffffff';
       ctx.fill();
+
+      if (note.isStarPower && !note.missed) {
+        const arcPts = generateJaggedPath(
+          geom.centerX - barHalfW * 0.82, p.y - barH * 0.2,
+          geom.centerX + barHalfW * 0.82, p.y - barH * 0.2,
+          7 * p.scale, 9, 0
+        );
+        drawElectricPolyline(arcPts, 0.9, 0.65 * p.scale, SP_CYAN);
+      }
 
       ctx.restore();
       return;
@@ -695,28 +1058,28 @@
       ctx.stroke();
     }
 
-    // 3. Individual 3D Conical Gems (extruded vertically above p.y!)
+    // 3. Individual 3D Gems (Conical Pucks OR 3D 5-Pointed Star Gems!)
     const rx = p.halfW * 0.144;
     const ry = rx * 0.53;
-    const lift = 8.5 * p.scale; // Vertical 3D height of the cone crown above the fretboard!
+    const lift = 8.5 * p.scale;
 
     for (const lane of note.lanes) {
       const cx = laneCenterX(lane, p.y, p.halfW, geom.centerX, leftyFlip);
       const baseCol = spActive ? SP_CYAN : LANE_COLORS[lane];
-      const lightCol = spActive ? '#c4f9ff' : LANE_LIGHT[lane];
+      const lightCol = spActive ? SP_CYAN_LIGHT : LANE_LIGHT[lane];
       const darkCol = spActive ? SP_CYAN_DARK : LANE_DARK[lane];
 
       if (note.isStarPower) {
-        drawStarBase(ctx, cx, p.y + 1 * p.scale, rx * 1.36, ry * 1.42, spActive ? '#ffffff' : baseCol);
+        drawExtrudedStarGem(cx, p.y, rx, ry, lift, p.scale, note, baseCol, lightCol, darkCol);
+        continue;
       }
 
-      // A. Drop shadow on wood fretboard
+      // Standard Round 3D Extruded Conical Gem
       ctx.beginPath();
       ctx.ellipse(cx, p.y + 4.2 * p.scale, rx * 1.06, ry * 1.08, 0, 0, Math.PI * 2);
       ctx.fillStyle = 'rgba(0, 0, 0, 0.72)';
       ctx.fill();
 
-      // B. Brushed Steel / Chrome Base Ring sitting on fretboard
       ctx.beginPath();
       ctx.ellipse(cx, p.y + 1.2 * p.scale, rx, ry, 0, 0, Math.PI * 2);
       ctx.fillStyle = '#262220';
@@ -726,7 +1089,6 @@
       ctx.stroke();
 
       if (note.isTap) {
-        // TAP NOTE: Dark obsidian 3D cone + bright neon rim + dark center core
         drawConeBody(ctx, cx, p.y, rx * 0.92, ry * 0.92, rx * 0.54, ry * 0.52, lift * 0.85, '#171b24', '#080a0f');
         ctx.beginPath();
         ctx.ellipse(cx, p.y, rx * 0.93, ry * 0.93, 0, 0, Math.PI * 2);
@@ -742,9 +1104,7 @@
         ctx.strokeStyle = '#ffffff';
         ctx.stroke();
       } else if (note.isHopo) {
-        // HOPO NOTE: Colored 3D cone skirt + oversized luminous ivory dome crown!
         drawConeBody(ctx, cx, p.y, rx * 0.94, ry * 0.94, rx * 0.66, ry * 0.64, lift * 1.05, lightCol, darkCol);
-
         const capY = p.y - lift * 1.05;
         ctx.save();
         ctx.shadowBlur = 11 * p.scale;
@@ -754,24 +1114,14 @@
         ctx.fillStyle = '#ffffff';
         ctx.fill();
         ctx.restore();
-
-        // Subtle 3D specular highlight on white dome
-        ctx.beginPath();
-        ctx.ellipse(cx - rx * 0.14, capY - ry * 0.14, rx * 0.30, ry * 0.24, -0.25, 0, Math.PI * 2);
-        ctx.fillStyle = '#ffffff';
-        ctx.fill();
       } else {
-        // STANDARD STRUM NOTE: 3D colored conical frustum + black recessed ring + raised ivory button cap!
         drawConeBody(ctx, cx, p.y, rx * 0.94, ry * 0.94, rx * 0.56, ry * 0.54, lift, lightCol, darkCol);
-
         const topY = p.y - lift;
-        // Black separator ring on top of cone
         ctx.beginPath();
         ctx.ellipse(cx, topY, rx * 0.56, ry * 0.54, 0, 0, Math.PI * 2);
         ctx.fillStyle = '#0e0c0c';
         ctx.fill();
 
-        // Raised ivory center cap
         ctx.beginPath();
         ctx.ellipse(cx, topY - 1.4 * p.scale, rx * 0.36, ry * 0.34, 0, 0, Math.PI * 2);
         ctx.fillStyle = '#f5efe2';
@@ -782,10 +1132,6 @@
     ctx.restore();
   }
 
-  /**
-   * Draw an extruded 3D conical frustum connecting bottom ellipse (cx, baseY, rx1, ry1)
-   * to elevated top ellipse (cx, baseY - lift, rx2, ry2) with directional side-lighting
-   */
   function drawConeBody(c, cx, baseY, rx1, ry1, rx2, ry2, lift, lightCol, darkCol) {
     const topY = baseY - lift;
     const grad = c.createLinearGradient(cx - rx1, topY, cx + rx1, baseY);
@@ -794,9 +1140,7 @@
     grad.addColorStop(1, darkCol);
 
     c.beginPath();
-    // Bottom front arc (0 -> PI)
     c.ellipse(cx, baseY, rx1, ry1, 0, 0, Math.PI, false);
-    // Slanted left wall up to top ellipse left edge, then top back arc (PI -> 2*PI)
     c.ellipse(cx, topY, rx2, ry2, 0, Math.PI, Math.PI * 2, false);
     c.closePath();
     c.fillStyle = grad;
@@ -804,27 +1148,6 @@
     c.lineWidth = 1;
     c.strokeStyle = 'rgba(0, 0, 0, 0.55)';
     c.stroke();
-  }
-
-  function drawStarBase(c, cx, cy, rx, ry, color) {
-    c.save();
-    c.beginPath();
-    const spikes = 5;
-    for (let i = 0; i < spikes * 2; i++) {
-      const rFactor = i % 2 === 0 ? 1.0 : 0.46;
-      const angle = (i * Math.PI) / spikes - Math.PI / 2;
-      const x = cx + Math.cos(angle) * rx * rFactor;
-      const y = cy + Math.sin(angle) * ry * rFactor;
-      if (i === 0) c.moveTo(x, y);
-      else c.lineTo(x, y);
-    }
-    c.closePath();
-    c.fillStyle = color;
-    c.fill();
-    c.strokeStyle = '#fff9e6';
-    c.lineWidth = 1.5;
-    c.stroke();
-    c.restore();
   }
 
   function roundRect(c, x, y, w, h, r) {
@@ -838,8 +1161,46 @@
     c.closePath();
   }
 
+  /**
+   * 3-Pass High-Voltage Plasma Glow Polyline Drawer
+   */
+  function drawElectricPolyline(pts, alpha, widthScale, glowCol) {
+    if (!pts || pts.length < 2) return;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.lineJoin = 'miter';
+    ctx.lineCap = 'round';
+
+    ctx.beginPath();
+    ctx.moveTo(pts[0].x, pts[0].y);
+    for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
+
+    // Pass 1: Wide cyan plasma halo
+    ctx.strokeStyle = glowCol;
+    ctx.globalAlpha = alpha * 0.34;
+    ctx.lineWidth = 11 * widthScale;
+    ctx.shadowBlur = 18;
+    ctx.shadowColor = glowCol;
+    ctx.stroke();
+
+    // Pass 2: Bright electric blue-cyan body
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = '#8ef5ff';
+    ctx.globalAlpha = alpha * 0.78;
+    ctx.lineWidth = 4.4 * widthScale;
+    ctx.stroke();
+
+    // Pass 3: White-hot filament core
+    ctx.strokeStyle = '#ffffff';
+    ctx.globalAlpha = Math.min(1, alpha * 1.05);
+    ctx.lineWidth = 1.7 * widthScale;
+    ctx.stroke();
+
+    ctx.restore();
+  }
+
   function updateAndDrawEffects(dt) {
-    // Socket shockwaves
+    // 1. Socket shockwaves
     for (let i = shockwaves.length - 1; i >= 0; i--) {
       const sw = shockwaves[i];
       sw.life -= dt * 5.0;
@@ -858,7 +1219,7 @@
       ctx.restore();
     }
 
-    // Stylized Pointed Upward Guitar Hero Flame Tongues!
+    // 2. Stylized Guitar Hero Flame Tongues & Sparks
     if (flames.length > 0 || sparks.length > 0) {
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
@@ -875,7 +1236,6 @@
         const tipX = fl.x + fl.lean * (1 - fl.life);
         const tipY = fl.y - curH;
 
-        // Outer colored flame tongue
         ctx.beginPath();
         ctx.moveTo(fl.x - curW, fl.y);
         ctx.quadraticCurveTo(fl.x - curW * 0.8, fl.y - curH * 0.55, tipX, tipY);
@@ -885,7 +1245,6 @@
         ctx.globalAlpha = fl.life * 0.78;
         ctx.fill();
 
-        // Inner white-gold core flame tongue
         ctx.beginPath();
         ctx.moveTo(fl.x - curW * 0.48, fl.y);
         ctx.quadraticCurveTo(fl.x - curW * 0.35, fl.y - curH * 0.4, tipX, fl.y - curH * 0.72);
@@ -915,6 +1274,29 @@
       ctx.restore();
     }
 
+    // 3. Forked High-Voltage Lightning Bolts!
+    for (let i = lightningBolts.length - 1; i >= 0; i--) {
+      const bolt = lightningBolts[i];
+      bolt.life -= dt * bolt.decay;
+      if (bolt.life <= 0) {
+        lightningBolts.splice(i, 1);
+        continue;
+      }
+      bolt.flickerTimer -= dt;
+      if (bolt.flickerTimer <= 0 && bolt.rebuild) {
+        bolt.flickerTimer = 0.034;
+        const fresh = bolt.rebuild();
+        bolt.main = fresh.main;
+        bolt.subForks = fresh.subForks;
+      }
+
+      drawElectricPolyline(bolt.main, bolt.life, bolt.widthScale, bolt.color);
+      for (const fk of bolt.subForks) {
+        drawElectricPolyline(fk, bolt.life * 0.75, bolt.widthScale * 0.52, bolt.color);
+      }
+    }
+
+    // 4. Timing ms Popups
     for (let i = timingPopups.length - 1; i >= 0; i--) {
       const tp = timingPopups[i];
       tp.life -= dt * 2.1;
@@ -939,6 +1321,10 @@
     renderFrame,
     triggerHitEffect,
     triggerOverstrumEffect,
+    triggerStarNoteArc,
+    triggerStarPhraseLightning,
+    triggerWhammyLightning,
+    triggerStarPowerDeployLightning,
     clearEffects
   };
 })();

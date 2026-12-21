@@ -7,7 +7,7 @@
 (function () {
   'use strict';
 
-  const STORAGE_KEY = 'webhero_controls_v2';
+  const STORAGE_KEY = 'webhero_controls_v3';
 
   const ACTIONS = [
     { id: 'fret0', label: 'Green Fret', color: '#22ff44', lane: 0 },
@@ -23,7 +23,19 @@
   ];
 
   const PRESETS = {
-    ch_default: {
+    gh3_standard: {
+      fret0: { kb1: 'KeyA', kb2: 'Digit1', pad: { type: 'btn', index: 0 } },
+      fret1: { kb1: 'KeyS', kb2: 'Digit2', pad: { type: 'btn', index: 1 } },
+      fret2: { kb1: 'KeyD', kb2: 'Digit3', pad: { type: 'btn', index: 3 } },
+      fret3: { kb1: 'KeyF', kb2: 'Digit4', pad: { type: 'btn', index: 2 } },
+      fret4: { kb1: 'KeyG', kb2: 'Digit5', pad: { type: 'btn', index: 4 } },
+      strumDown: { kb1: 'Enter', kb2: 'ArrowDown', pad: { type: 'btn', index: 13 } },
+      strumUp: { kb1: 'ShiftRight', kb2: 'ArrowUp', pad: { type: 'btn', index: 12 } },
+      starPower: { kb1: 'Space', kb2: 'AltRight', pad: { type: 'btn', index: 8 } },
+      whammy: { kb1: 'ShiftLeft', kb2: 'Slash', pad: { type: 'axis', index: 2, dir: 1 } },
+      pause: { kb1: 'Escape', kb2: null, pad: { type: 'btn', index: 9 } }
+    },
+    ch_twohand: {
       fret0: { kb1: 'KeyA', kb2: 'Digit1', pad: { type: 'btn', index: 0 } },
       fret1: { kb1: 'KeyS', kb2: 'Digit2', pad: { type: 'btn', index: 1 } },
       fret2: { kb1: 'KeyJ', kb2: 'Digit3', pad: { type: 'btn', index: 3 } },
@@ -77,7 +89,7 @@
     return JSON.parse(JSON.stringify(src));
   }
 
-  let bindings = cloneBindings(PRESETS.ch_default);
+  let bindings = cloneBindings(PRESETS.gh3_standard);
   let gamepadMode = false; // false = Guitar Strum Mode, true = Gamepad / Auto-Strum Mode
 
   // Live Input State
@@ -521,8 +533,8 @@
   function renderKeyLegends() {
     const fretColors = ['#26e639', '#e82525', '#f5d316', '#1c84f2', '#f27916'];
     const fretKeys = [0, 1, 2, 3, 4].map((i) => formatKeyCode(bindings[`fret${i}`].kb1 || bindings[`fret${i}`].kb2));
-    const sUp = formatKeyCode(bindings.strumUp.kb1 || bindings.strumUp.kb2);
     const sDn = formatKeyCode(bindings.strumDown.kb1 || bindings.strumDown.kb2);
+    const sUp = formatKeyCode(bindings.strumUp.kb1 || bindings.strumUp.kb2);
     const sp = formatKeyCode(bindings.starPower.kb1 || bindings.starPower.kb2);
     const wh = formatKeyCode(bindings.whammy.kb1 || bindings.whammy.kb2);
 
@@ -531,7 +543,7 @@
       .join('') +
       (gamepadMode
         ? `<span class="key-chip">AUTO-STRUM: <strong>ON</strong></span>`
-        : `<span class="key-chip">STRUM: <kbd>${sUp}</kbd> / <kbd>${sDn}</kbd></span>`) +
+        : `<span class="key-chip">STRUM: <kbd>${sDn}</kbd> / <kbd>${sUp}</kbd></span>`) +
       `<span class="key-chip">STAR: <kbd>${sp}</kbd></span>` +
       `<span class="key-chip">WHAMMY: <kbd>${wh}</kbd></span>`;
 
