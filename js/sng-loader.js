@@ -1,0 +1,690 @@
+/* ==========================================================================
+   WEB HERO — Chorus Encore Online Library & Smart SNG Range Streamer
+   Streams real Clone Hero .sng packages directly into RAM (zero disk download)
+   ========================================================================== */
+
+(function () {
+  'use strict';
+
+  const ENCORE_API = 'https://api.enchor.us';
+  const ENCORE_FILES = 'https://files.enchor.us';
+
+  const AUDIO_EXTS = new Set(['opus', 'ogg', 'mp3', 'wav', 'flac']);
+  const IMAGE_EXTS = new Set(['jpg', 'jpeg', 'png', 'webp']);
+
+  // In-memory LRU cache so replaying or changing difficulty doesn't re-stream
+  const memoryCache = new Map();
+  const MAX_CACHE_ENTRIES = 4;
+
+  /**
+   * Strip Clone Hero / Unity rich-text tags like <color=#AEFFFF>Name</color>, <b>, <i>
+   */
+  function stripRichTags(input) {
+    if (!input) return '';
+    return String(input)
+      .replace(/<\/?(?:color|b|i|u|size|material|quad)(?:=[^>]*)?>/gi, '')
+      .replace(/<#[0-9a-fA-F]{3,8}>/g, '')
+      .trim();
+  }
+
+  /**
+   * Format milliseconds into M:SS
+   */
+  function formatDurationMs(ms) {
+    if (!ms || ms <= 0) return '—';
+    const totalSec = Math.round(ms / 1000);
+    const m = Math.floor(totalSec / 60);
+    const s = totalSec % 60;
+    return `${m}:${s < 10 ? '0' : ''}${s}`;
+  }
+
+  /**
+   * Generate fallback SVG data URI album art when song has no albumArtMd5
+   */
+  function makeFallbackArt(title, artist) {
+    const clean = stripRichTags(title).replace(/[^A-Za-z0-9]/g, '');
+    const safeInitial = (clean[0] || 'X').toUpperCase();
+    const hue = Math.abs(hashCode((title || '') + (artist || ''))) % 36;
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="240" height="240" viewBox="0 0 240 240">
+      <defs>
+        <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="hsl(${hue}, 68%, 22%)"/>
+          <stop offset="100%" stop-color="#0d0a09"/>
+        </linearGradient>
+      </defs>
+      <rect width="240" height="240" fill="url(#g)"/>
+      <rect x="8" y="8" width="224" height="224" fill="none" stroke="#d8ab4e" stroke-width="3" opacity="0.45"/>
+      <circle cx="120" cy="120" r="76" fill="#0b0908" stroke="#2c231d" stroke-width="3"/>
+      <circle cx="120" cy="120" r="52" fill="none" stroke="#261e19" stroke-width="2"/>
+      <circle cx="120" cy="120" r="28" fill="#9e1515" stroke="#d8ab4e" stroke-width="2"/>
+      <text x="120" y="131" text-anchor="middle" fill="#ece0c8" font-family="Georgia, serif" font-weight="900" font-size="32">${escapeXml(safeInitial)}</text>
+    </svg>`;
+    return 'data:image/svg+xml;utf8,' + encodeURIComponent(svg);
+  }
+
+  function escapeXml(s) {
+    return String(s).replace(/[<>&'"]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', "'": '&apos;', '"': '&quot;' }[c]));
+  }
+
+  function hashCode(str) {
+    let h = 0;
+    for (let i = 0; i < str.length; i++) {
+      h = ((h << 5) - h + str.charCodeAt(i)) | 0;
+    }
+    return h;
+  }
+
+  /**
+   * Search Chorus Encore online Clone Hero database
+   */
+  async function searchOnlineSongs({ query = '', page = 1, instrument = 'guitar', difficulty = '' } = {}) {
+    const body = {
+      search: query.trim(),
+      page: Math.max(1, Number(page) || 1)
+    };
+    if (instrument) body.instrument = instrument;
+    if (difficulty) body.difficulty = difficulty;
+
+    const resp = await fetch(`${ENCORE_API}/search`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body)
+    });
+
+    if (!resp.ok) {
+      throw new Error(`Chorus Encore search returned HTTP ${resp.status}`);
+    }
+
+    const json = await resp.json();
+    const rawList = Array.isArray(json.data) ? json.data : [];
+
+    const songs = rawList
+      .filter((item) => item && item.md5)
+      .map((item) => {
+        const cleanName = stripRichTags(item.name) || 'Untitled Track';
+        const cleanArtist = stripRichTags(item.artist) || 'Unknown Artist';
+        const cleanCharter = stripRichTags(item.charter) || 'Unknown Charter';
+        const cleanAlbum = stripRichTags(item.album) || '—';
+        return {
+          id: item.md5,
+          md5: item.md5,
+          source: 'online',
+          name: cleanName,
+          artist: cleanArtist,
+          album: cleanAlbum,
+          charter: cleanCharter,
+          year: stripRichTags(item.year) || '—',
+          genre: stripRichTags(item.genre) || 'Rock',
+          songLengthMs: item.song_length || item.notesData?.effectiveLength || 0,
+          lengthFormatted: formatDurationMs(item.song_length || item.notesData?.effectiveLength || 0),
+          albumArtUrl: item.albumArtMd5
+            ? `${ENCORE_FILES}/${item.albumArtMd5}.jpg`
+            : makeFallbackArt(cleanName, cleanArtist),
+          fallbackArtUrl: makeFallbackArt(cleanName, cleanArtist),
+          diffGuitar: item.diff_guitar,
+          diffBass: item.diff_bass,
+          diffRhythm: item.diff_rhythm,
+          diffKeys: item.diff_keys,
+          diffGuitarCoop: item.diff_guitar_coop,
+          delayMs: Number(item.delay || item.chart_offset * 1000 || 0),
+          hopoFrequency: Number(item.hopo_frequency || 0),
+          eighthNoteHopo: Boolean(item.eighthnote_hopo),
+          sustainCutoffThreshold: Number(item.sustain_cutoff_threshold ?? -1),
+          chordSnapThreshold: Number(item.chord_snap_threshold || 0),
+          notesData: item.notesData || null
+        };
+      });
+
+    return {
+      found: json.found || songs.length,
+      outOf: json.out_of || json.found || songs.length,
+      page: json.page || page,
+      songs
+    };
+  }
+
+  /**
+   * Read Little-Endian uint64 safely as JS Number
+   */
+  function readU64(view, offset) {
+    const lo = view.getUint32(offset, true);
+    const hi = view.getUint32(offset + 4, true);
+    return hi * 4294967296 + lo;
+  }
+
+  /**
+   * Parse SNGPKG Header, MetadataPairs, and FileMeta index from header buffer.
+   * If buffer is too short to hold the full header + FileMeta, returns { needBytes }.
+   */
+  function parseSngDirectory(buffer) {
+    const bytes = new Uint8Array(buffer);
+    const view = new DataView(buffer);
+    if (bytes.length < 34) {
+      throw new Error('Invalid .sng package (too small)');
+    }
+
+    const magic = String.fromCharCode(bytes[0], bytes[1], bytes[2], bytes[3], bytes[4], bytes[5]);
+    if (magic !== 'SNGPKG') {
+      throw new Error(`Unrecognized SNG header "${magic}"`);
+    }
+
+    const version = view.getUint32(6, true);
+    const xorMask = bytes.slice(10, 26);
+    const metadataLen = readU64(view, 26);
+    const fileMetaSectionOffset = 34 + metadataLen;
+
+    if (bytes.length < fileMetaSectionOffset + 16) {
+      return { needBytes: fileMetaSectionOffset + 65536 };
+    }
+
+    const fileMetaLen = readU64(view, fileMetaSectionOffset);
+    const totalDirEnd = fileMetaSectionOffset + 8 + fileMetaLen;
+    if (bytes.length < totalDirEnd) {
+      return { needBytes: totalDirEnd };
+    }
+
+    const decoder = new TextDecoder('utf-8');
+
+    // Parse Metadata key/value pairs (song.ini equivalents)
+    const metadata = {};
+    const metaCount = readU64(view, 34);
+    let pos = 42;
+    for (let i = 0; i < metaCount && pos < fileMetaSectionOffset; i++) {
+      const keyLen = view.getInt32(pos, true);
+      pos += 4;
+      const key = decoder.decode(bytes.subarray(pos, pos + keyLen)).trim().toLowerCase();
+      pos += keyLen;
+      const valLen = view.getInt32(pos, true);
+      pos += 4;
+      const val = decoder.decode(bytes.subarray(pos, pos + valLen)).trim();
+      pos += valLen;
+      if (key) metadata[key] = val;
+    }
+
+    // Parse FileMeta entries
+    const fileCount = readU64(view, fileMetaSectionOffset + 8);
+    let fPos = fileMetaSectionOffset + 16;
+    const files = [];
+    for (let i = 0; i < fileCount && fPos < totalDirEnd; i++) {
+      const nameLen = bytes[fPos];
+      fPos += 1;
+      const filename = decoder.decode(bytes.subarray(fPos, fPos + nameLen));
+      fPos += nameLen;
+      const contentsLen = readU64(view, fPos);
+      const contentsIndex = readU64(view, fPos + 8);
+      fPos += 16;
+      files.push({ filename, contentsLen, contentsIndex });
+    }
+
+    return { version, xorMask, metadata, files, totalDirEnd };
+  }
+
+  /**
+   * Unmask a file payload extracted from an .sng package in-place.
+   * Per mdsitton/SngFileFormat spec:
+   *   xorKey = xorMask[i % 16] ^ (i & 0xFF)
+   *   unmasked[i] = masked[i] ^ xorKey
+   */
+  function unmaskSngFileBytes(uint8, xorMask) {
+    for (let i = 0; i < uint8.length; i++) {
+      uint8[i] = uint8[i] ^ xorMask[i & 15] ^ (i & 0xff);
+    }
+    return uint8;
+  }
+
+  /**
+   * Classify files inside an SNG directory so we only stream chart + audio stems
+   * (skipping 150MB video.mp4 backgrounds or .sfk peak files!)
+   */
+  function selectWantedSngFiles(files) {
+    let chartEntry = null;
+    let iniEntry = null;
+    let bgEntry = null;
+    const audioEntries = [];
+
+    for (const f of files) {
+      const base = f.filename.split('/').pop();
+      const lower = base.toLowerCase();
+      const dotIdx = lower.lastIndexOf('.');
+      const stemName = dotIdx > 0 ? lower.slice(0, dotIdx) : lower;
+      const ext = dotIdx > 0 ? lower.slice(dotIdx + 1) : '';
+
+      if (lower === 'notes.chart' || (!chartEntry && ext === 'chart')) {
+        chartEntry = { ...f, format: 'chart' };
+      } else if (lower === 'notes.mid' || lower === 'notes.midi' || (!chartEntry && (ext === 'mid' || ext === 'midi'))) {
+        if (!chartEntry || chartEntry.format !== 'chart') {
+          chartEntry = { ...f, format: 'mid' };
+        }
+      } else if (lower === 'song.ini') {
+        iniEntry = f;
+      } else if (AUDIO_EXTS.has(ext)) {
+        // Skip short preview.ogg clips so we don't double-play preview audio over the real song
+        if (stemName === 'preview') continue;
+        audioEntries.push({
+          ...f,
+          stem: classifyAudioStem(stemName),
+          ext,
+          mime: extToMime(ext)
+        });
+      } else if (IMAGE_EXTS.has(ext) && stemName.startsWith('background') && f.contentsLen <= 2500000) {
+        bgEntry = { ...f, mime: ext === 'png' ? 'image/png' : 'image/jpeg' };
+      }
+    }
+
+    if (!chartEntry) {
+      throw new Error('No playable .chart or .mid file found inside song package');
+    }
+
+    return { chartEntry, iniEntry, audioEntries, bgEntry };
+  }
+
+  function classifyAudioStem(stemName) {
+    if (stemName.includes('guitar') && !stemName.includes('coop')) return 'guitar';
+    if (stemName.includes('bass')) return 'bass';
+    if (stemName.includes('rhythm')) return 'rhythm';
+    if (stemName.includes('keys')) return 'keys';
+    if (stemName.startsWith('drum')) return 'drums';
+    if (stemName.startsWith('vocal')) return 'vocals';
+    if (stemName.includes('crowd')) return 'crowd';
+    return 'song';
+  }
+
+  function extToMime(ext) {
+    switch (ext) {
+      case 'opus': return 'audio/ogg; codecs=opus';
+      case 'ogg': return 'audio/ogg';
+      case 'mp3': return 'audio/mpeg';
+      case 'wav': return 'audio/wav';
+      case 'flac': return 'audio/flac';
+      default: return 'application/octet-stream';
+    }
+  }
+
+  /**
+   * Fetch a specific byte range [start, start + length - 1] with streaming progress callback
+   */
+  async function fetchByteRange(url, start, length, onChunkBytes) {
+    if (length <= 0) return new Uint8Array(0);
+    const end = start + length - 1;
+    const resp = await fetch(url, {
+      headers: { Range: `bytes=${start}-${end}` }
+    });
+
+    if (!resp.ok) {
+      throw new Error(`Failed streaming SNG range (${resp.status})`);
+    }
+
+    // If server returned 200 full file instead of 206 partial, slice the requested range
+    if (resp.status === 200) {
+      const full = new Uint8Array(await resp.arrayBuffer());
+      const sliced = full.slice(start, start + length);
+      if (onChunkBytes) onChunkBytes(sliced.length);
+      return sliced;
+    }
+
+    if (!resp.body || !resp.body.getReader) {
+      const buf = new Uint8Array(await resp.arrayBuffer());
+      if (onChunkBytes) onChunkBytes(buf.length);
+      return buf;
+    }
+
+    const reader = resp.body.getReader();
+    const out = new Uint8Array(length);
+    let offset = 0;
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (value && value.length) {
+        const copyLen = Math.min(value.length, length - offset);
+        out.set(value.subarray(0, copyLen), offset);
+        offset += copyLen;
+        if (onChunkBytes) onChunkBytes(copyLen);
+      }
+    }
+
+    return offset === length ? out : out.subarray(0, offset);
+  }
+
+  /**
+   * Parse INI string into key-value object
+   */
+  function parseSongIni(text) {
+    const meta = {};
+    const lines = text.split(/\r?\n/);
+    for (const raw of lines) {
+      const line = raw.trim();
+      if (!line || line.startsWith(';') || line.startsWith('#') || line.startsWith('[')) continue;
+      const eq = line.indexOf('=');
+      if (eq > 0) {
+        const k = line.slice(0, eq).trim().toLowerCase();
+        const v = line.slice(eq + 1).trim();
+        meta[k] = v;
+      }
+    }
+    return meta;
+  }
+
+  /**
+   * Stream & unpack an online Chorus Encore .sng package directly in browser RAM
+   */
+  async function loadOnlineSongPackage(songMeta, onProgress = () => {}) {
+    if (memoryCache.has(songMeta.md5)) {
+      const cached = memoryCache.get(songMeta.md5);
+      // Refresh LRU order
+      memoryCache.delete(songMeta.md5);
+      memoryCache.set(songMeta.md5, cached);
+      onProgress('Loaded from instant memory cache!', 100);
+      return cached;
+    }
+
+    const sngUrl = `${ENCORE_FILES}/${songMeta.md5}.sng`;
+    onProgress('Reading SNG package header...', 4);
+
+    // Step 1: Fetch first 64KB to read SNGPKG header & FileMeta index
+    let headerResp = await fetch(sngUrl, {
+      headers: { Range: 'bytes=0-65535' }
+    });
+    if (!headerResp.ok) {
+      throw new Error(`Unable to stream SNG from Chorus CDN (HTTP ${headerResp.status})`);
+    }
+
+    // If whole .sng was tiny and came back as 200
+    if (headerResp.status === 200) {
+      const fullBuf = await headerResp.arrayBuffer();
+      const pkg = unpackFullSngBuffer(fullBuf, songMeta, onProgress);
+      saveToCache(songMeta.md5, pkg);
+      return pkg;
+    }
+
+    let headerBuf = await headerResp.arrayBuffer();
+    let dir = parseSngDirectory(headerBuf);
+    if (dir.needBytes) {
+      const fullHeaderBytes = await fetchByteRange(sngUrl, 0, dir.needBytes);
+      dir = parseSngDirectory(fullHeaderBytes.buffer);
+    }
+
+    const { chartEntry, iniEntry, audioEntries, bgEntry } = selectWantedSngFiles(dir.files);
+
+    const wantedTasks = [chartEntry, ...audioEntries];
+    if (iniEntry) wantedTasks.push(iniEntry);
+    if (bgEntry) wantedTasks.push(bgEntry);
+
+    const totalBytes = wantedTasks.reduce((acc, item) => acc + item.contentsLen, 0);
+    let loadedBytes = 0;
+
+    const reportBytes = (delta, label) => {
+      loadedBytes += delta;
+      const pct = totalBytes > 0 ? Math.min(94, Math.round(8 + (loadedBytes / totalBytes) * 84)) : 50;
+      const mbDone = (loadedBytes / 1048576).toFixed(1);
+      const mbTot = (totalBytes / 1048576).toFixed(1);
+      onProgress(`${label} (${mbDone} / ${mbTot} MB)`, pct);
+    };
+
+    // Fetch chart + optional song.ini first so chart metadata is ready quickly
+    onProgress('Streaming chart notes...', 8);
+    const chartMasked = await fetchByteRange(
+      sngUrl,
+      chartEntry.contentsIndex,
+      chartEntry.contentsLen,
+      (n) => reportBytes(n, 'Streaming chart & stems')
+    );
+    const chartBytes = unmaskSngFileBytes(chartMasked, dir.xorMask);
+
+    let mergedMeta = { ...dir.metadata };
+    if (iniEntry) {
+      const iniMasked = await fetchByteRange(
+        sngUrl,
+        iniEntry.contentsIndex,
+        iniEntry.contentsLen,
+        (n) => reportBytes(n, 'Reading song.ini')
+      );
+      const iniText = new TextDecoder('utf-8').decode(unmaskSngFileBytes(iniMasked, dir.xorMask));
+      mergedMeta = { ...parseSongIni(iniText), ...mergedMeta };
+    }
+
+    // Stream audio stems with up to 4 concurrent range streams
+    const audioFiles = [];
+    const queue = [...audioEntries];
+    const workers = Array.from({ length: Math.min(4, queue.length) }, async () => {
+      while (queue.length > 0) {
+        const entry = queue.shift();
+        const masked = await fetchByteRange(
+          sngUrl,
+          entry.contentsIndex,
+          entry.contentsLen,
+          (n) => reportBytes(n, 'Streaming audio stems')
+        );
+        const unmasked = unmaskSngFileBytes(masked, dir.xorMask);
+        audioFiles.push({
+          filename: entry.filename,
+          stem: entry.stem,
+          mime: entry.mime,
+          bytes: unmasked
+        });
+      }
+    });
+    await Promise.all(workers);
+
+    let backgroundDataUrl = null;
+    if (bgEntry) {
+      try {
+        const bgMasked = await fetchByteRange(
+          sngUrl,
+          bgEntry.contentsIndex,
+          bgEntry.contentsLen,
+          (n) => reportBytes(n, 'Streaming stage art')
+        );
+        const bgBytes = unmaskSngFileBytes(bgMasked, dir.xorMask);
+        const blob = new Blob([bgBytes], { type: bgEntry.mime });
+        backgroundDataUrl = URL.createObjectURL(blob);
+      } catch (_) {
+        // Non-fatal if background art fails
+      }
+    }
+
+    onProgress('Parsing Clone Hero chart...', 95);
+    const parsedChart = window.ChartParser.parseChartAuto(chartBytes, chartEntry.format, {
+      delayMs: mergedMeta.delay !== undefined ? Number(mergedMeta.delay) : songMeta.delayMs,
+      hopoFrequency: mergedMeta.hopo_frequency !== undefined ? Number(mergedMeta.hopo_frequency) : songMeta.hopoFrequency,
+      eighthNoteHopo: mergedMeta.eighthnote_hopo === '1' || mergedMeta.eighthnote_hopo === 'true' || songMeta.eighthNoteHopo,
+      sustainCutoffThreshold: mergedMeta.sustain_cutoff_threshold !== undefined
+        ? Number(mergedMeta.sustain_cutoff_threshold)
+        : songMeta.sustainCutoffThreshold,
+      chordSnapThreshold: mergedMeta.chord_snap_threshold !== undefined
+        ? Number(mergedMeta.chord_snap_threshold)
+        : songMeta.chordSnapThreshold
+    });
+
+    const result = {
+      songMeta,
+      iniMeta: mergedMeta,
+      parsedChart,
+      audioFiles,
+      backgroundUrl: backgroundDataUrl || songMeta.albumArtUrl
+    };
+
+    saveToCache(songMeta.md5, result);
+    onProgress('Ready to rock!', 100);
+    return result;
+  }
+
+  /**
+   * Unpack a complete .sng ArrayBuffer (used for local .sng files or small HTTP 200 responses)
+   */
+  function unpackFullSngBuffer(arrayBuffer, songMeta, onProgress = () => {}) {
+    onProgress('Unpacking SNG container...', 35);
+    const dir = parseSngDirectory(arrayBuffer);
+    const fullBytes = new Uint8Array(arrayBuffer);
+    const { chartEntry, iniEntry, audioEntries, bgEntry } = selectWantedSngFiles(dir.files);
+
+    let mergedMeta = { ...dir.metadata };
+    if (iniEntry) {
+      const slice = fullBytes.slice(iniEntry.contentsIndex, iniEntry.contentsIndex + iniEntry.contentsLen);
+      const iniText = new TextDecoder('utf-8').decode(unmaskSngFileBytes(slice, dir.xorMask));
+      mergedMeta = { ...parseSongIni(iniText), ...mergedMeta };
+    }
+
+    const chartSlice = fullBytes.slice(chartEntry.contentsIndex, chartEntry.contentsIndex + chartEntry.contentsLen);
+    const chartBytes = unmaskSngFileBytes(chartSlice, dir.xorMask);
+
+    const audioFiles = audioEntries.map((entry) => {
+      const slice = fullBytes.slice(entry.contentsIndex, entry.contentsIndex + entry.contentsLen);
+      return {
+        filename: entry.filename,
+        stem: entry.stem,
+        mime: entry.mime,
+        bytes: unmaskSngFileBytes(slice, dir.xorMask)
+      };
+    });
+
+    let backgroundUrl = songMeta?.albumArtUrl || null;
+    if (bgEntry) {
+      const bgSlice = fullBytes.slice(bgEntry.contentsIndex, bgEntry.contentsIndex + bgEntry.contentsLen);
+      const blob = new Blob([unmaskSngFileBytes(bgSlice, dir.xorMask)], { type: bgEntry.mime });
+      backgroundUrl = URL.createObjectURL(blob);
+    }
+
+    const cleanTitle = stripRichTags(mergedMeta.name || songMeta?.name || 'Custom SNG Track');
+    const cleanArtist = stripRichTags(mergedMeta.artist || songMeta?.artist || 'Custom Artist');
+
+    const finalMeta = songMeta || {
+      id: 'local_' + Date.now(),
+      md5: 'local_' + hashCode(cleanTitle + cleanArtist),
+      source: 'local',
+      name: cleanTitle,
+      artist: cleanArtist,
+      album: stripRichTags(mergedMeta.album || 'Local SNG'),
+      charter: stripRichTags(mergedMeta.charter || mergedMeta.frets || 'Custom'),
+      year: stripRichTags(mergedMeta.year || '—'),
+      genre: stripRichTags(mergedMeta.genre || 'Rock'),
+      albumArtUrl: makeFallbackArt(cleanTitle, cleanArtist),
+      fallbackArtUrl: makeFallbackArt(cleanTitle, cleanArtist)
+    };
+
+    const parsedChart = window.ChartParser.parseChartAuto(chartBytes, chartEntry.format, {
+      delayMs: Number(mergedMeta.delay || 0),
+      hopoFrequency: Number(mergedMeta.hopo_frequency || 0),
+      eighthNoteHopo: mergedMeta.eighthnote_hopo === '1' || mergedMeta.eighthnote_hopo === 'true',
+      sustainCutoffThreshold: Number(mergedMeta.sustain_cutoff_threshold ?? -1),
+      chordSnapThreshold: Number(mergedMeta.chord_snap_threshold || 0)
+    });
+
+    return {
+      songMeta: finalMeta,
+      iniMeta: mergedMeta,
+      parsedChart,
+      audioFiles,
+      backgroundUrl: backgroundUrl || finalMeta.albumArtUrl
+    };
+  }
+
+  /**
+   * Load local files dropped by user (.sng OR loose notes.chart / notes.mid + audio stems)
+   */
+  async function loadLocalFiles(fileList, onProgress = () => {}) {
+    const files = Array.from(fileList || []);
+    if (!files.length) throw new Error('No files selected');
+
+    const sngFile = files.find((f) => f.name.toLowerCase().endsWith('.sng'));
+    if (sngFile) {
+      const buf = await sngFile.arrayBuffer();
+      return unpackFullSngBuffer(buf, null, onProgress);
+    }
+
+    let chartFile = null;
+    let chartFormat = 'chart';
+    let iniFile = null;
+    let artUrl = null;
+    const audioFiles = [];
+
+    for (const f of files) {
+      const lower = f.name.toLowerCase();
+      const dot = lower.lastIndexOf('.');
+      const stem = dot > 0 ? lower.slice(0, dot) : lower;
+      const ext = dot > 0 ? lower.slice(dot + 1) : '';
+
+      if (ext === 'chart') {
+        chartFile = f;
+        chartFormat = 'chart';
+      } else if ((ext === 'mid' || ext === 'midi') && !chartFile) {
+        chartFile = f;
+        chartFormat = 'mid';
+      } else if (lower === 'song.ini') {
+        iniFile = f;
+      } else if (AUDIO_EXTS.has(ext) && stem !== 'preview') {
+        const ab = await f.arrayBuffer();
+        audioFiles.push({
+          filename: f.name,
+          stem: classifyAudioStem(stem),
+          mime: extToMime(ext),
+          bytes: new Uint8Array(ab)
+        });
+      } else if (IMAGE_EXTS.has(ext) && !artUrl) {
+        artUrl = URL.createObjectURL(f);
+      }
+    }
+
+    if (!chartFile) {
+      throw new Error('Please include a .sng file, or a notes.chart / notes.mid file along with its audio file(s).');
+    }
+
+    let iniMeta = {};
+    if (iniFile) {
+      iniMeta = parseSongIni(await iniFile.text());
+    }
+
+    const chartBytes = new Uint8Array(await chartFile.arrayBuffer());
+    const parsedChart = window.ChartParser.parseChartAuto(chartBytes, chartFormat, {
+      delayMs: Number(iniMeta.delay || 0),
+      hopoFrequency: Number(iniMeta.hopo_frequency || 0),
+      eighthNoteHopo: iniMeta.eighthnote_hopo === '1' || iniMeta.eighthnote_hopo === 'true',
+      sustainCutoffThreshold: Number(iniMeta.sustain_cutoff_threshold ?? -1),
+      chordSnapThreshold: Number(iniMeta.chord_snap_threshold || 0)
+    });
+
+    const cleanTitle = stripRichTags(iniMeta.name || parsedChart.metadata.name || chartFile.name);
+    const cleanArtist = stripRichTags(iniMeta.artist || parsedChart.metadata.artist || 'Custom Artist');
+    const fallback = makeFallbackArt(cleanTitle, cleanArtist);
+
+    const songMeta = {
+      id: 'local_' + Date.now(),
+      md5: 'local_' + hashCode(cleanTitle + cleanArtist),
+      source: 'local',
+      name: cleanTitle,
+      artist: cleanArtist,
+      album: stripRichTags(iniMeta.album || parsedChart.metadata.album || 'Local Folder'),
+      charter: stripRichTags(iniMeta.charter || iniMeta.frets || parsedChart.metadata.charter || 'Custom'),
+      year: stripRichTags(iniMeta.year || parsedChart.metadata.year || '—'),
+      genre: stripRichTags(iniMeta.genre || parsedChart.metadata.genre || 'Rock'),
+      lengthFormatted: 'Custom',
+      albumArtUrl: artUrl || fallback,
+      fallbackArtUrl: fallback
+    };
+
+    return {
+      songMeta,
+      iniMeta,
+      parsedChart,
+      audioFiles,
+      backgroundUrl: artUrl || fallback
+    };
+  }
+
+  function saveToCache(key, pkg) {
+    if (memoryCache.size >= MAX_CACHE_ENTRIES) {
+      const oldestKey = memoryCache.keys().next().value;
+      memoryCache.delete(oldestKey);
+    }
+    memoryCache.set(key, pkg);
+  }
+
+  window.SngLoader = {
+    searchOnlineSongs,
+    loadOnlineSongPackage,
+    loadLocalFiles,
+    stripRichTags,
+    formatDurationMs,
+    makeFallbackArt
+  };
+})();

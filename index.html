@@ -1,0 +1,670 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LEGENDS OF FRET — Guitar Hero Web Port</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Metal+Mania&family=New+Rocker&family=Oswald:wght@500;700&family=Special+Elite&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <!-- Hidden SVG Sprite Sheet: Custom Hand-Crafted Rock Icons (Zero Emojis) -->
+  <svg xmlns="http://www.w3.org/2000/svg" style="display:none">
+    <!-- Jagged Lightning Bolt -->
+    <symbol id="ico-bolt" viewBox="0 0 24 24">
+      <polygon points="14,1 4,14 11,14 9,23 20,10 13,10" fill="currentColor" />
+    </symbol>
+    <!-- Flying-V Guitar -->
+    <symbol id="ico-guitar" viewBox="0 0 24 24">
+      <path d="M20.5 2L18 4.5l1.5 1.5L22 3.5 20.5 2zM17.2 5.3l-6.9 6.9-4.8-1.4L2 14.3l6.2 1.5 1.5 6.2 3.5-3.5-1.4-4.8 6.9-6.9-1.5-1.5z" fill="currentColor"/>
+    </symbol>
+    <!-- Rock Skull -->
+    <symbol id="ico-skull" viewBox="0 0 24 24">
+      <path d="M12 2C7 2 3.5 5.4 3.5 10c0 2.8 1.4 5.2 3.5 6.6V21h3v-2h1.5v2h1V19H14v2h3v-4.4c2.1-1.4 3.5-3.8 3.5-6.6C20.5 5.4 17 2 12 2zm-3.2 10.5c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2zm3.2 2.5h-1.6l.8-1.8.8 1.8zm3.2-2.5c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2z" fill="currentColor"/>
+    </symbol>
+    <!-- Classic 5-Pointed Rock Star -->
+    <symbol id="ico-star" viewBox="0 0 24 24">
+      <polygon points="12,1.8 15.1,8.3 22.2,9.2 17,14.2 18.3,21.3 12,17.9 5.7,21.3 7,14.2 1.8,9.2 8.9,8.3" fill="currentColor"/>
+    </symbol>
+    <!-- Guitar Pick -->
+    <symbol id="ico-pick" viewBox="0 0 24 24">
+      <path d="M12 2C6.8 2 4 5.2 4 9.5 4 15.2 9.4 22 12 22s8-6.8 8-12.5C20 5.2 17.2 2 12 2z" fill="currentColor"/>
+    </symbol>
+    <!-- Amp Knobs / Sliders -->
+    <symbol id="ico-amp" viewBox="0 0 24 24">
+      <path d="M3 5h18v14H3V5zm2 2v10h14V7H5zm3 3a2 2 0 110 4 2 2 0 010-4zm4 0a2 2 0 110 4 2 2 0 010-4zm4 0a2 2 0 110 4 2 2 0 010-4z" fill="currentColor"/>
+    </symbol>
+    <!-- Flame Icon -->
+    <symbol id="ico-flame" viewBox="0 0 24 24">
+      <path d="M13.5 2s.7 3.2-1.8 5.6c-2.2 2.1-2.6 4.5-1.4 6.4-.8-.6-1.5-1.7-1.4-3.3C6.2 12.6 5 15.3 5 17.5 5 20.6 7.8 23 12 23s7-2.7 7-6.5c0-4.2-3.2-7.3-3.2-7.3s.1 2.2-1.4 3.1C15.5 9.1 15.8 5 13.5 2z" fill="currentColor"/>
+    </symbol>
+  </svg>
+
+  <!-- Gritty Stage & Film Grain Backdrop -->
+  <div id="stage-backdrop" class="stage-backdrop">
+    <div id="song-bg-image" class="song-bg-image"></div>
+    <div class="stage-halftone"></div>
+    <div class="spotlight spotlight-1"></div>
+    <div class="spotlight spotlight-2"></div>
+    <div class="stage-vignette"></div>
+    <div class="grunge-grain"></div>
+  </div>
+
+  <!-- Top Amp Head Strip (Hidden during gameplay) -->
+  <header id="top-bar" class="top-bar">
+    <div class="brand-logo" id="btn-home-logo" title="Back to Main Menu">
+      <svg class="brand-crest" viewBox="0 0 36 36">
+        <polygon points="18,1 22,12 34,10 25,19 31,31 18,24 5,31 11,19 2,10 14,12" fill="#cc1b1b" stroke="#e8dcc4" stroke-width="1.8"/>
+      </svg>
+      <div class="logo-text">
+        <span class="logo-main">LEGENDS OF FRET</span>
+        <span class="logo-sub">TOUR SETLIST &amp; ENCORE STREAMER</span>
+      </div>
+    </div>
+
+    <div class="top-bar-actions">
+      <button id="btn-control-mode-pill" class="amp-switch-btn" title="Toggle between Guitar Strum and Auto-Strum">
+        <span class="led-dot" id="mode-led"></span>
+        <span>PICK MODE: <strong id="lbl-control-mode">STRUM</strong></span>
+      </button>
+      <button id="btn-open-controls" class="amp-btn">
+        <svg class="ico"><use href="#ico-guitar"/></svg>
+        <span>CONTROLS</span>
+        <kbd>F1</kbd>
+      </button>
+      <button id="btn-open-settings" class="amp-btn">
+        <svg class="ico"><use href="#ico-amp"/></svg>
+        <span>AMP &amp; SYNC</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- ==================== SCREEN 1: MAIN MENU (GH3 POSTER VIBE) ==================== -->
+  <main id="screen-home" class="screen active">
+    <div class="gh-home-layout">
+      <!-- Left: Giant Guitar Hero Crest & Winged Emblem -->
+      <div class="gh-poster-emblem">
+        <div class="crest-wings">
+          <svg class="crest-svg" viewBox="0 0 420 150" aria-hidden="true">
+            <!-- Sharp Jagged Rock Wings & Skull Shield -->
+            <polygon points="15,28 135,58 110,74 35,62 125,88 108,102 58,98 138,116 175,95 165,52" fill="#8f1111" stroke="#000" stroke-width="4"/>
+            <polygon points="405,28 285,58 310,74 385,62 295,88 312,102 362,98 282,116 245,95 255,52" fill="#8f1111" stroke="#000" stroke-width="4"/>
+            <polygon points="210,10 252,38 242,118 210,142 178,118 168,38" fill="#181312" stroke="#d8ab4e" stroke-width="4"/>
+            <polygon points="217,24 193,76 212,76 201,126 231,68 211,68" fill="#d8ab4e"/>
+          </svg>
+        </div>
+        <h1 class="gh-logo-title">LEGENDS <span>OF</span> FRET</h1>
+        <div class="gh-logo-banner">89,000+ CLONE HERO CHARTS • STREAMED LIVE • NO DOWNLOADS</div>
+
+        <div class="fret-neck-bar">
+          <span class="neck-peg green">G</span>
+          <span class="neck-peg red">R</span>
+          <span class="neck-peg yellow">Y</span>
+          <span class="neck-peg blue">B</span>
+          <span class="neck-peg orange">O</span>
+        </div>
+      </div>
+
+      <!-- Right: Slanted Torn-Flyer Guitar Hero Menu Slabs -->
+      <nav class="gh-main-slabs" aria-label="Main Menu">
+        <button id="btn-menu-online" class="gh-slab primary">
+          <span class="slab-pick"><svg class="ico"><use href="#ico-pick"/></svg></span>
+          <span class="slab-body">
+            <span class="slab-title">PLAY ONLINE SETLIST</span>
+            <span class="slab-sub">BROWSE &amp; STREAM CHORUS ENCORE CHARTS</span>
+          </span>
+        </button>
+
+        <button id="btn-menu-quickplay" class="gh-slab">
+          <span class="slab-pick"><svg class="ico"><use href="#ico-pick"/></svg></span>
+          <span class="slab-body">
+            <span class="slab-title">ARCADE QUICKPLAY</span>
+            <span class="slab-sub">BUILT-IN MULTI-STEM ROCK TRACKS (OFFLINE)</span>
+          </span>
+        </button>
+
+        <button id="btn-menu-controls" class="gh-slab">
+          <span class="slab-pick"><svg class="ico"><use href="#ico-pick"/></svg></span>
+          <span class="slab-body">
+            <span class="slab-title">CONTROLLER &amp; KEYS</span>
+            <span class="slab-sub">REMAP KEYBOARD OR USB / BLUETOOTH GUITAR</span>
+          </span>
+        </button>
+
+        <button id="btn-menu-settings" class="gh-slab">
+          <span class="slab-pick"><svg class="ico"><use href="#ico-pick"/></svg></span>
+          <span class="slab-body">
+            <span class="slab-title">CALIBRATE LAG &amp; AUDIO</span>
+            <span class="slab-sub">SYNC WIZARD, HYPERSPEED &amp; VOLUME KNOBS</span>
+          </span>
+        </button>
+
+        <div class="tape-key-strip" id="home-key-strip"></div>
+      </nav>
+    </div>
+  </main>
+
+  <!-- ==================== SCREEN 2: TOUR SETLIST & ONLINE LIBRARY ==================== -->
+  <section id="screen-library" class="screen">
+    <div class="library-container">
+      <!-- Left: Torn Tour Setlist Board -->
+      <div class="library-left">
+        <div class="library-tabs">
+          <button id="tab-online" class="lib-tab active">ENCORE VAULT (<span id="online-count-badge">89,000+</span>)</button>
+          <button id="tab-builtin" class="lib-tab">HOUSE SETLIST (3)</button>
+          <button id="tab-local" class="lib-tab">LOAD LOCAL FILE</button>
+        </div>
+
+        <!-- Search & Filter Rack -->
+        <div id="panel-online-controls" class="search-panel">
+          <form id="search-form" class="search-bar-row">
+            <div class="search-input-wrap">
+              <input
+                type="text"
+                id="search-input"
+                placeholder="SEARCH ARTIST, TRACK, ALBUM OR CHARTER..."
+                autocomplete="off"
+              />
+              <button type="button" id="btn-clear-search" class="clear-search-btn" title="Clear">X</button>
+            </div>
+
+            <select id="filter-instrument" class="gh-select" title="Instrument">
+              <option value="guitar" selected>LEAD GUITAR</option>
+              <option value="bass">BASS</option>
+              <option value="rhythm">RHYTHM</option>
+              <option value="keys">KEYS</option>
+              <option value="guitarcoop">CO-OP</option>
+            </select>
+
+            <select id="filter-difficulty" class="gh-select" title="Difficulty">
+              <option value="">ANY DIFF</option>
+              <option value="expert">EXPERT</option>
+              <option value="hard">HARD</option>
+              <option value="medium">MEDIUM</option>
+              <option value="easy">EASY</option>
+            </select>
+
+            <button type="submit" class="gh-stamp-btn">FIND</button>
+          </form>
+
+          <div class="quick-chips-row">
+            <span class="chip-label">BANDS / SETS:</span>
+            <button type="button" class="preset-chip active" data-query="">ALL</button>
+            <button type="button" class="preset-chip" data-query="Guitar Hero">GH CLASSICS</button>
+            <button type="button" class="preset-chip" data-query="Through the Fire and Flames">DRAGONFORCE</button>
+            <button type="button" class="preset-chip" data-query="Cliffs of Dover">ERIC JOHNSON</button>
+            <button type="button" class="preset-chip" data-query="Metallica">METALLICA</button>
+            <button type="button" class="preset-chip" data-query="Megadeth">MEGADETH</button>
+            <button type="button" class="preset-chip" data-query="Iron Maiden">IRON MAIDEN</button>
+            <button type="button" class="preset-chip" data-query="Muse">MUSE</button>
+            <button type="button" class="preset-chip" data-query="Black Sabbath">SABBATH</button>
+            <button type="button" class="preset-chip" data-query="Buckethead">BUCKETHEAD</button>
+          </div>
+        </div>
+
+        <!-- Local Drop Panel -->
+        <div id="panel-local-drop" class="local-drop-panel hidden">
+          <div id="dropzone" class="dropzone">
+            <h3>DROP A CLONE HERO .SNG OR CHART FOLDER HERE</h3>
+            <p>UNPACKS DIRECTLY IN RAM — SUPPORTS .SNG, NOTES.CHART, NOTES.MID + OGG/OPUS/MP3/WAV</p>
+            <label class="gh-stamp-btn file-label">
+              CHOOSE FILES
+              <input type="file" id="local-file-input" multiple accept=".sng,.chart,.mid,.midi,.ini,.ogg,.opus,.mp3,.wav,.flac,.jpg,.png" hidden />
+            </label>
+          </div>
+        </div>
+
+        <!-- Tour Setlist Ledger -->
+        <div id="song-list-status" class="song-list-status hidden"></div>
+        <div id="song-list" class="song-list" role="listbox" aria-label="Tour Setlist"></div>
+
+        <div id="pagination-bar" class="pagination-bar">
+          <button id="btn-prev-page" class="gh-small-btn" disabled>&lt;&lt; PREV</button>
+          <span id="lbl-page-info" class="page-info">PAGE 1</span>
+          <button id="btn-next-page" class="gh-small-btn">NEXT &gt;&gt;</button>
+        </div>
+      </div>
+
+      <!-- Right: Backstage Gig Poster & Marshall Setup Rig -->
+      <aside class="library-right" id="song-inspector">
+        <div class="rivet tl"></div><div class="rivet tr"></div>
+        <div class="rivet bl"></div><div class="rivet br"></div>
+
+        <div class="inspector-empty" id="inspector-empty">
+          <div class="vinyl-disc"></div>
+          <h3>PICK A TRACK</h3>
+          <p>SELECT ANY SONG ON THE SETLIST TO STREAM ITS CHART &amp; STEMS STRAIGHT INTO MEMORY.</p>
+        </div>
+
+        <div class="inspector-content hidden" id="inspector-content">
+          <div class="album-art-frame">
+            <img id="insp-art" src="" alt="Album Sleeve" />
+            <div class="album-length-badge" id="insp-length">0:00</div>
+          </div>
+
+          <div class="poster-header-block">
+            <h2 id="insp-title" class="insp-title">TRACK TITLE</h2>
+            <div id="insp-artist" class="insp-artist">ARTIST</div>
+          </div>
+
+          <div class="insp-meta-grid">
+            <div><span>ALBUM:</span> <strong id="insp-album">—</strong></div>
+            <div><span>CHARTER:</span> <strong id="insp-charter">—</strong></div>
+            <div><span>YEAR:</span> <strong id="insp-year">—</strong></div>
+            <div><span>GENRE:</span> <strong id="insp-genre">—</strong></div>
+          </div>
+
+          <div class="insp-badges" id="insp-badges"></div>
+
+          <div class="insp-personal-best hidden" id="insp-pb-box">
+            <span>HIGH SCORE</span>
+            <strong id="insp-pb-val">0</strong>
+          </div>
+
+          <div class="setup-controls-box">
+            <div class="setup-row two-col">
+              <div>
+                <label for="setup-instrument">PART</label>
+                <select id="setup-instrument" class="gh-select full"></select>
+              </div>
+              <div>
+                <label for="setup-difficulty">DIFFICULTY</label>
+                <select id="setup-difficulty" class="gh-select full"></select>
+              </div>
+            </div>
+            <div class="setup-row">
+              <label for="setup-modifier">MODIFIER</label>
+              <select id="setup-modifier" class="gh-select full">
+                <option value="normal" selected>DEFAULT CHART</option>
+                <option value="all_taps">ALL TAPS (NO STRUM)</option>
+                <option value="all_hopos">ALL HOPOS</option>
+                <option value="all_strums">ALL STRUMS</option>
+              </select>
+            </div>
+            <div class="setup-row two-col">
+              <div>
+                <label for="setup-speed">TEMPO: <strong id="lbl-song-speed">100%</strong></label>
+                <input type="range" id="setup-speed" min="50" max="150" step="5" value="100" />
+              </div>
+              <div>
+                <label for="setup-notespeed">NOTE SPEED: <strong id="lbl-note-speed">7</strong></label>
+                <input type="range" id="setup-notespeed" min="3" max="15" step="1" value="7" />
+              </div>
+            </div>
+            <div class="setup-toggles">
+              <label class="toggle-tag">
+                <input type="checkbox" id="chk-gamepad-mode" />
+                <span>AUTO-STRUM</span>
+              </label>
+              <label class="toggle-tag">
+                <input type="checkbox" id="chk-no-fail" checked />
+                <span>NO FAIL</span>
+              </label>
+              <label class="toggle-tag">
+                <input type="checkbox" id="chk-lefty-flip" />
+                <span>LEFTY</span>
+              </label>
+            </div>
+          </div>
+
+          <!-- Streaming Progress Box -->
+          <div id="stream-progress-box" class="stream-progress-box hidden">
+            <div class="stream-status-row">
+              <span id="stream-stage-text">LOADING...</span>
+              <span id="stream-pct-text">0%</span>
+            </div>
+            <div class="stream-bar-track">
+              <div id="stream-bar-fill" class="stream-bar-fill"></div>
+            </div>
+          </div>
+
+          <button id="btn-play-song" class="gh-play-cta">
+            <svg class="ico"><use href="#ico-bolt"/></svg>
+            <span>HIT THE STAGE</span>
+          </button>
+        </div>
+      </aside>
+    </div>
+  </section>
+
+  <!-- ==================== SCREEN 3: GAMEPLAY STAGE ==================== -->
+  <section id="screen-game" class="screen">
+    <canvas id="game-canvas"></canvas>
+
+    <!-- Center Lyrics & Solo Banner -->
+    <div class="hud-top-center">
+      <div id="hud-lyrics" class="hud-lyrics"></div>
+      <div id="hud-section" class="hud-section hidden"></div>
+      <div id="hud-solo-box" class="hud-solo-box hidden">
+        <div class="solo-header">GUITAR SOLO</div>
+        <div class="solo-pct" id="hud-solo-pct">100%</div>
+        <div class="solo-sub" id="hud-solo-hits">0 / 0</div>
+      </div>
+    </div>
+
+    <!-- Top-Left Tape Label: Track & Progress -->
+    <div class="hud-top-left">
+      <div class="hud-song-title" id="hud-song-title">TRACK</div>
+      <div class="hud-song-artist" id="hud-song-artist">ARTIST</div>
+      <div class="hud-time-bar">
+        <div class="hud-time-fill" id="hud-time-fill"></div>
+      </div>
+      <div class="hud-time-nums">
+        <span id="hud-time-cur">0:00</span>
+        <span id="hud-diff-badge" class="hud-diff-badge">EXPERT</span>
+        <span id="hud-time-tot">0:00</span>
+      </div>
+    </div>
+
+    <!-- Top-Right Marshall Brass Score Plate -->
+    <div class="hud-top-right">
+      <div class="hud-score-box">
+        <div class="hud-score-label">SCORE</div>
+        <div class="hud-score-value" id="hud-score">0</div>
+      </div>
+      <div class="hud-stars-row">
+        <div class="hud-stars" id="hud-stars">-----</div>
+        <div class="hud-star-prog">
+          <div class="hud-star-prog-fill" id="hud-star-prog-fill"></div>
+        </div>
+      </div>
+      <div class="hud-nps-row">
+        <span>NPS <strong id="hud-nps">0.0</strong></span>
+        <span>SYNC <strong id="hud-live-offset">0ms</strong> <small>[ / ]</small></span>
+      </div>
+      <button id="btn-hud-pause" class="hud-pause-btn" title="Pause (ESC)">PAUSE [ESC]</button>
+    </div>
+
+    <!-- Left of Highway: Analog Rock Meter & Star Power Tubes -->
+    <div class="hud-stage-left">
+      <div class="rock-meter-card">
+        <div class="meter-title">ROCK</div>
+        <div class="rock-bar-outer">
+          <div class="rock-zones">
+            <div class="rz-green"></div>
+            <div class="rz-yellow"></div>
+            <div class="rz-red"></div>
+          </div>
+          <div id="hud-rock-needle" class="rock-needle" style="bottom: 50%"></div>
+        </div>
+        <div id="hud-rock-status" class="meter-sub">STEADY</div>
+      </div>
+
+      <div class="sp-meter-card" id="hud-sp-card">
+        <div class="meter-title">STAR</div>
+        <div class="sp-bar-outer">
+          <div class="sp-threshold-line"></div>
+          <div id="hud-sp-fill" class="sp-bar-fill" style="height: 0%"></div>
+        </div>
+        <div id="hud-sp-prompt" class="sp-prompt">0%</div>
+      </div>
+    </div>
+
+    <!-- Right of Highway: Heavy Iron Multiplier Box & Streak Counter -->
+    <div class="hud-stage-right">
+      <div class="multiplier-card" id="hud-mult-card">
+        <div class="fc-crown" id="hud-fc-indicator" title="Full Combo Active">FC STREAK</div>
+        <div class="mult-number" id="hud-multiplier">1<span>X</span></div>
+        <div class="mult-dots" id="hud-mult-dots">
+          <span></span><span></span><span></span><span></span><span></span>
+          <span></span><span></span><span></span><span></span><span></span>
+        </div>
+      </div>
+
+      <div class="streak-card">
+        <div class="streak-value" id="hud-streak">0</div>
+        <div class="streak-label">STREAK</div>
+      </div>
+
+      <div class="accuracy-mini">
+        <div>HIT <strong id="hud-acc-pct">100%</strong></div>
+        <div id="hud-judgment" class="hud-judgment">READY</div>
+      </div>
+    </div>
+
+    <!-- Bottom Key Strip -->
+    <div id="hud-key-legend" class="hud-key-legend"></div>
+
+    <!-- Center Callout Banner -->
+    <div id="hud-center-toast" class="hud-center-toast hidden"></div>
+
+    <!-- Pause Menu Poster -->
+    <div id="overlay-pause" class="game-overlay hidden">
+      <div class="overlay-box">
+        <h2>SHOW PAUSED</h2>
+        <p id="pause-song-name" class="overlay-sub"></p>
+        <div class="overlay-menu">
+          <button id="btn-pause-resume" class="gh-slab primary"><span class="slab-body"><span class="slab-title">RESUME</span></span></button>
+          <button id="btn-pause-restart" class="gh-slab"><span class="slab-body"><span class="slab-title">RESTART SONG</span></span></button>
+          <button id="btn-pause-controls" class="gh-slab"><span class="slab-body"><span class="slab-title">CHANGE CONTROLS</span></span></button>
+          <button id="btn-pause-settings" class="gh-slab"><span class="slab-body"><span class="slab-title">AUDIO &amp; SYNC</span></span></button>
+          <button id="btn-pause-quit" class="gh-slab danger"><span class="slab-body"><span class="slab-title">QUIT TO SETLIST</span></span></button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Failed Show Poster -->
+    <div id="overlay-failed" class="game-overlay hidden">
+      <div class="overlay-box fail-box">
+        <svg class="fail-skull"><use href="#ico-skull"/></svg>
+        <h2>BOOED OFF STAGE</h2>
+        <p class="overlay-sub">THE CROWD TURNED ON YOU. ENABLE "NO FAIL" ON THE RIG TO PRACTICE TOUGH SOLOS.</p>
+        <div class="overlay-menu">
+          <button id="btn-fail-retry" class="gh-slab primary"><span class="slab-body"><span class="slab-title">TRY AGAIN</span></span></button>
+          <button id="btn-fail-nofail" class="gh-slab"><span class="slab-body"><span class="slab-title">RETRY WITH NO-FAIL</span></span></button>
+          <button id="btn-fail-quit" class="gh-slab"><span class="slab-body"><span class="slab-title">BACK TO SETLIST</span></span></button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== SCREEN 4: GIG REVIEW / RESULTS NEWSPAPER ==================== -->
+  <section id="screen-results" class="screen">
+    <div class="results-card">
+      <div class="results-header">
+        <div id="res-fc-banner" class="res-fc-banner hidden">FULL COMBO — 100% FLAWLESS SHOW</div>
+        <div class="press-kicker">TOUR PRESS REVIEW</div>
+        <h1 id="res-title">TRACK TITLE</h1>
+        <p id="res-artist">ARTIST • EXPERT GUITAR</p>
+      </div>
+
+      <div class="results-main-grid">
+        <div class="res-big-stats">
+          <div class="res-stars" id="res-stars">*****</div>
+          <div class="res-score" id="res-score">0</div>
+          <div class="res-pct-circle">
+            <span id="res-pct">100%</span>
+            <small>NOTES HIT</small>
+          </div>
+        </div>
+
+        <div class="res-detail-grid">
+          <div class="res-stat-item"><span>NOTES HIT</span><strong id="res-notes-hit">0 / 0</strong></div>
+          <div class="res-stat-item"><span>BEST STREAK</span><strong id="res-best-streak">0</strong></div>
+          <div class="res-stat-item"><span>OVERSTRUMS</span><strong id="res-overstrums">0</strong></div>
+          <div class="res-stat-item"><span>AVG TIMING</span><strong id="res-avg-timing">0 ms</strong></div>
+          <div class="res-stat-item"><span>STAR PHRASES</span><strong id="res-sp-phrases">0 / 0</strong></div>
+          <div class="res-stat-item"><span>TEMPO</span><strong id="res-speed">100%</strong></div>
+        </div>
+      </div>
+
+      <div class="res-sections-wrap">
+        <h3>SECTION BREAKDOWN</h3>
+        <div id="res-sections-list" class="res-sections-list"></div>
+      </div>
+
+      <div class="results-actions">
+        <button id="btn-res-replay" class="gh-stamp-btn large">ENCORE (REPLAY)</button>
+        <button id="btn-res-library" class="gh-stamp-btn large primary">BACK TO SETLIST</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== MODAL 1: CLONE HERO CONTROLS REMAPPER ==================== -->
+  <div id="modal-controls" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-window wide">
+      <div class="modal-header">
+        <div>
+          <h2>CONTROLLER &amp; KEYBOARD RIG</h2>
+          <p class="modal-sub">CLICK ANY SLOT TO REBIND. WORKS WITH KEYBOARDS, XINPUT / PLAYSTATION PADS &amp; USB / BLUETOOTH GUITARS.</p>
+        </div>
+        <button id="btn-close-controls" class="modal-close-btn">X</button>
+      </div>
+
+      <div class="controls-toolbar">
+        <div class="preset-group">
+          <span>LAYOUTS:</span>
+          <button type="button" class="gh-small-btn" data-bind-preset="ch_default">CLONE HERO (A S J K L + UP/DN)</button>
+          <button type="button" class="gh-small-btn" data-bind-preset="number_row">1-5 + ENTER/SHIFT</button>
+          <button type="button" class="gh-small-btn" data-bind-preset="f_keys">F1-F5 NECK HOLD</button>
+          <button type="button" class="gh-small-btn" data-bind-preset="bottom_row">Z X C V B</button>
+        </div>
+
+        <label class="toggle-tag highlight">
+          <input type="checkbox" id="modal-chk-gamepad-mode" />
+          <span>AUTO-STRUM / GAMEPAD MODE (TAP FRETS WITHOUT STRUM BAR)</span>
+        </label>
+      </div>
+
+      <!-- Live Input Check -->
+      <div class="live-input-tester">
+        <div class="tester-header">
+          <span>SIGNAL CHECK</span>
+          <span id="gamepad-status-label" class="gamepad-badge">NO GUITAR CONTROLLER DETECTED — PRESS A BUTTON TO WAKE</span>
+        </div>
+        <div class="tester-widgets">
+          <div class="tester-frets">
+            <div class="t-fret green" id="tfret-0">G</div>
+            <div class="t-fret red" id="tfret-1">R</div>
+            <div class="t-fret yellow" id="tfret-2">Y</div>
+            <div class="t-fret blue" id="tfret-3">B</div>
+            <div class="t-fret orange" id="tfret-4">O</div>
+          </div>
+          <div class="tester-indicators">
+            <span class="t-pill" id="tind-strumUp">STRUM UP</span>
+            <span class="t-pill" id="tind-strumDown">STRUM DN</span>
+            <span class="t-pill" id="tind-starPower">STAR POWER</span>
+            <div class="t-whammy-wrap">
+              <span>WHAMMY</span>
+              <div class="t-whammy-bar"><div id="tind-whammy" class="t-whammy-fill"></div></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="bindings-table-wrap">
+        <table class="bindings-table">
+          <thead>
+            <tr>
+              <th>INPUT</th>
+              <th>KEY 1</th>
+              <th>KEY 2</th>
+              <th>GUITAR / PAD</th>
+              <th>CLR</th>
+            </tr>
+          </thead>
+          <tbody id="bindings-tbody"></tbody>
+        </table>
+      </div>
+
+      <div class="modal-footer">
+        <button id="btn-reset-controls" class="gh-small-btn danger">FACTORY DEFAULTS</button>
+        <button id="btn-done-controls" class="gh-stamp-btn primary">LOCK IN RIG</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Key Capture Prompt -->
+  <div id="bind-capture-overlay" class="bind-capture-overlay hidden">
+    <div class="bind-capture-box">
+      <h3 id="bind-capture-title">WAITING FOR INPUT...</h3>
+      <p id="bind-capture-hint">PRESS ESC TO CANCEL OR BACKSPACE TO UNBIND</p>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL 2: MARSHALL AMP & LAG CALIBRATION ==================== -->
+  <div id="modal-settings" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-window">
+      <div class="modal-header">
+        <div>
+          <h2>AMP LEVELS &amp; LAG CALIBRATION</h2>
+          <p class="modal-sub">DIAL IN BLUETOOTH / DISPLAY LATENCY AND STAGE MIX.</p>
+        </div>
+        <button id="btn-close-settings" class="modal-close-btn">X</button>
+      </div>
+
+      <div class="settings-grid">
+        <div class="setting-block">
+          <div class="setting-head">
+            <label for="opt-audio-offset">AUDIO / VIDEO LAG OFFSET</label>
+            <strong id="val-audio-offset">0 ms</strong>
+          </div>
+          <p class="setting-desc">RAISE (+) FOR WIRELESS HEADPHONE DELAY. NUDGE LIVE IN-SONG WITH [ AND ].</p>
+          <input type="range" id="opt-audio-offset" min="-250" max="250" step="5" value="0" />
+          <div class="calib-wizard-row">
+            <button type="button" id="btn-calib-tap" class="gh-small-btn">RUN 8-BEAT CLICK CALIBRATOR</button>
+            <span id="calib-status-text" class="calib-status"></span>
+          </div>
+        </div>
+
+        <div class="setting-block">
+          <div class="setting-head">
+            <label for="opt-master-vol">MASTER AMP GAIN</label>
+            <strong id="val-master-vol">85%</strong>
+          </div>
+          <input type="range" id="opt-master-vol" min="0" max="100" step="5" value="85" />
+        </div>
+
+        <div class="setting-block">
+          <div class="setting-head">
+            <label for="opt-sfx-vol">FRET CLACK &amp; CROWD FX</label>
+            <strong id="val-sfx-vol">75%</strong>
+          </div>
+          <input type="range" id="opt-sfx-vol" min="0" max="100" step="5" value="75" />
+        </div>
+
+        <div class="setting-block">
+          <div class="setting-head">
+            <label for="opt-highway-speed">DEFAULT HYPERSPEED (NOTE SPEED)</label>
+            <strong id="val-highway-speed">7</strong>
+          </div>
+          <input type="range" id="opt-highway-speed" min="3" max="15" step="1" value="7" />
+        </div>
+
+        <div class="setting-toggles-grid">
+          <label class="toggle-tag">
+            <input type="checkbox" id="opt-mute-on-miss" checked />
+            <span>CUT GUITAR TRACK ON MISS</span>
+          </label>
+          <label class="toggle-tag">
+            <input type="checkbox" id="opt-auto-sp" />
+            <span>AUTO-TRIGGER STAR POWER</span>
+          </label>
+          <label class="toggle-tag">
+            <input type="checkbox" id="opt-show-fps" />
+            <span>SHOW MS HIT TIMING</span>
+          </label>
+          <label class="toggle-tag">
+            <input type="checkbox" id="opt-stage-bg" checked />
+            <span>ALBUM STAGE BACKDROP</span>
+          </label>
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <button id="btn-done-settings" class="gh-stamp-btn primary">DONE</button>
+      </div>
+    </div>
+  </div>
+
+  <script defer src="js/audio.js"></script>
+  <script defer src="js/chart-parser.js"></script>
+  <script defer src="js/sng-loader.js"></script>
+  <script defer src="js/controls.js"></script>
+  <script defer src="js/renderer.js"></script>
+  <script defer src="js/gameplay.js"></script>
+  <script defer src="js/app.js"></script>
+</body>
+</html>

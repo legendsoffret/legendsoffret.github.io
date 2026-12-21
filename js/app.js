@@ -1,0 +1,896 @@
+/* ==========================================================================
+   WEB HERO — Main Application Controller
+   Coordinates Online Chorus Encore Song Browser, Built-in Setlist, Local Drop,
+   Song Setup & Modifiers, Calibration Wizard, Gameplay & High Score Persistence
+   ========================================================================== */
+
+(function () {
+  'use strict';
+
+  const SETTINGS_KEY = 'webhero_settings_v2';
+  const SCORES_KEY = 'webhero_scores_v1';
+
+  const settings = {
+    audioOffsetMs: 0,
+    masterVol: 85,
+    sfxVol: 75,
+    noteSpeed: 7,
+    muteOnMiss: true,
+    autoSp: false,
+    showTimingMs: false,
+    showStageBg: true,
+    noFail: true,
+    leftyFlip: false
+  };
+
+  let highScores = {}; // { `${md5}_${instrument}_${difficulty}`: { score, stars, pct, fc } }
+
+  // Library state
+  let activeTab = 'online'; // 'online' | 'builtin' | 'local'
+  let currentQuery = '';
+  let currentPage = 1;
+  let currentSongs = [];
+  let selectedSong = null;
+  let loadedPackage = null; // Unpacked package when already loaded for selectedSong
+  let isStreaming = false;
+
+  // Calibration wizard state
+  let calibActive = false;
+  let calibExpectedTimes = [];
+  let calibTapOffsets = [];
+  let calibInterval = null;
+
+  function loadPersistedState() {
+    try {
+      const rawSet = localStorage.getItem(SETTINGS_KEY);
+      if (rawSet) Object.assign(settings, JSON.parse(rawSet));
+    } catch (_) {}
+
+    try {
+      const rawScores = localStorage.getItem(SCORES_KEY);
+      if (rawScores) highScores = JSON.parse(rawScores) || {};
+    } catch (_) {}
+  }
+
+  function saveSettings() {
+    try {
+      localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+    } catch (_) {}
+  }
+
+  function saveHighScore(summary) {
+    const key = `${summary.songMeta.md5}_${summary.instrument}_${summary.difficulty}`;
+    const prev = highScores[key];
+    if (!prev || summary.score > prev.score) {
+      highScores[key] = {
+        score: summary.score,
+        stars: summary.stars,
+        pct: Math.round(summary.pct * 10) / 10,
+        fc: Boolean(summary.isFullCombo || prev?.fc)
+      };
+      try {
+        localStorage.setItem(SCORES_KEY, JSON.stringify(highScores));
+      } catch (_) {}
+    }
+  }
+
+  function getBestScoreForSong(md5) {
+    let best = null;
+    const prefix = `${md5}_`;
+    for (const [k, v] of Object.entries(highScores)) {
+      if (k.startsWith(prefix) && (!best || v.score > best.score)) {
+        best = v;
+      }
+    }
+    return best;
+  }
+
+  /* ==================== SCREEN NAVIGATION ==================== */
+
+  function showScreen(screenId) {
+    for (const el of document.querySelectorAll('.screen')) {
+      el.classList.toggle('active', el.id === screenId);
+    }
+    const topBar = document.getElementById('top-bar');
+    if (topBar) {
+      topBar.classList.toggle('hidden', screenId === 'screen-game');
+    }
+    if (screenId !== 'screen-game') {
+      updateBackdropImage(selectedSong?.albumArtUrl || null);
+    }
+  }
+
+  function updateBackdropImage(url) {
+    const bgEl = document.getElementById('song-bg-image');
+    if (!bgEl) return;
+    if (settings.showStageBg && url && !url.startsWith('data:image/svg')) {
+      bgEl.style.backgroundImage = `url("${url}")`;
+      bgEl.classList.add('visible');
+    } else {
+      bgEl.classList.remove('visible');
+    }
+  }
+
+  /* ==================== LIBRARY TABS & ONLINE SEARCH ==================== */
+
+  function switchLibraryTab(tab) {
+    activeTab = tab;
+    document.getElementById('tab-online').classList.toggle('active', tab === 'online');
+    document.getElementById('tab-builtin').classList.toggle('active', tab === 'builtin');
+    document.getElementById('tab-local').classList.toggle('active', tab === 'local');
+
+    document.getElementById('panel-online-controls').classList.toggle('hidden', tab !== 'online');
+    document.getElementById('panel-local-drop').classList.toggle('hidden', tab !== 'local');
+    document.getElementById('pagination-bar').classList.toggle('hidden', tab !== 'online');
+
+    if (tab === 'online') {
+      fetchOnlinePage(currentPage);
+    } else if (tab === 'builtin') {
+      document.getElementById('song-list-status').classList.add('hidden');
+      currentSongs = window.AudioEngine.getBuiltinSongs();
+      renderSongList(currentSongs);
+      if (currentSongs.length) selectSongItem(currentSongs[0]);
+    } else if (tab === 'local') {
+      const localExisting = currentSongs.filter((s) => s.source === 'local');
+      renderSongList(localExisting);
+      const st = document.getElementById('song-list-status');
+      if (!localExisting.length) {
+        st.textContent = 'Drop a .sng file or chart + audio folder above to play local files directly in browser memory.';
+        st.classList.remove('hidden');
+      } else {
+        st.classList.add('hidden');
+      }
+    }
+  }
+
+  async function fetchOnlinePage(page = 1) {
+    currentPage = Math.max(1, page);
+    const listEl = document.getElementById('song-list');
+    const statusEl = document.getElementById('song-list-status');
+    const instrument = document.getElementById('filter-instrument').value;
+    const difficulty = document.getElementById('filter-difficulty').value;
+
+    listEl.innerHTML = '';
+    statusEl.textContent = 'LOADING SETLIST FROM CHORUS ENCORE...';
+    statusEl.classList.remove('hidden');
+
+    try {
+      const res = await window.SngLoader.searchOnlineSongs({
+        query: currentQuery,
+        page: currentPage,
+        instrument,
+        difficulty
+      });
+
+      const badge = document.getElementById('online-count-badge');
+      if (badge && res.found) badge.textContent = Number(res.found).toLocaleString();
+
+      document.getElementById('lbl-page-info').textContent =
+        `PAGE ${currentPage} // ${Number(res.found || 0).toLocaleString()} CHARTS`;
+      document.getElementById('btn-prev-page').disabled = currentPage <= 1;
+      document.getElementById('btn-next-page').disabled = res.songs.length === 0;
+
+      currentSongs = res.songs;
+      if (!currentSongs.length) {
+        statusEl.textContent = 'No charts matched your search. Try another artist, song, or difficulty filter.';
+        return;
+      }
+
+      statusEl.classList.add('hidden');
+      renderSongList(currentSongs);
+
+      // Auto-select first result if nothing selected yet
+      if (!selectedSong || !currentSongs.some((s) => s.id === selectedSong.id)) {
+        selectSongItem(currentSongs[0]);
+      } else {
+        highlightSelectedRow();
+      }
+    } catch (err) {
+      console.error(err);
+      statusEl.innerHTML = `COULD NOT REACH CHORUS ENCORE (<code>api.enchor.us</code>): ${escapeHtml(err.message)}.<br/>SWITCH TO THE <strong>HOUSE SETLIST</strong> TAB TO PLAY OFFLINE.`;
+    }
+  }
+
+  function renderSongList(songs) {
+    const listEl = document.getElementById('song-list');
+    listEl.innerHTML = '';
+
+    for (const song of songs) {
+      const row = document.createElement('div');
+      row.className = 'song-row' + (selectedSong && selectedSong.id === song.id ? ' selected' : '');
+      row.dataset.songId = song.id;
+
+      const img = document.createElement('img');
+      img.className = 'song-thumb';
+      img.loading = 'lazy';
+      img.src = song.albumArtUrl;
+      img.alt = '';
+      img.onerror = () => { img.src = song.fallbackArtUrl; };
+
+      const metaDiv = document.createElement('div');
+      metaDiv.className = 'song-main-meta';
+      const maxNps = getSongMaxNps(song);
+      metaDiv.innerHTML = `
+        <div class="song-row-title">${escapeHtml(song.name)}</div>
+        <div class="song-row-artist">${escapeHtml(song.artist)}</div>
+        <div class="song-row-sub">
+          <span>CHARTER: ${escapeHtml(song.charter)}</span>
+          <span>TIME: ${escapeHtml(song.lengthFormatted || '—')}</span>
+          ${maxNps ? `<span>PEAK: ${maxNps} NPS</span>` : ''}
+        </div>
+      `;
+
+      const rightDiv = document.createElement('div');
+      rightDiv.className = 'song-right-meta';
+      const tierHtml = formatDifficultyTierHtml(song.diffGuitar);
+      const best = getBestScoreForSong(song.md5);
+      rightDiv.innerHTML = `
+        <span class="skull-tier">${tierHtml}</span>
+        ${best ? `<span class="pb-mini-badge">${best.fc ? 'FC ' : best.stars + '* '}${best.pct}%</span>` : ''}
+      `;
+
+      row.append(img, metaDiv, rightDiv);
+      row.addEventListener('click', () => selectSongItem(song));
+      row.addEventListener('dblclick', () => {
+        selectSongItem(song);
+        handlePlaySelectedSong();
+      });
+      listEl.appendChild(row);
+    }
+  }
+
+  function highlightSelectedRow() {
+    for (const el of document.querySelectorAll('.song-row')) {
+      el.classList.toggle('selected', Boolean(selectedSong && el.dataset.songId === selectedSong.id));
+    }
+  }
+
+  function selectSongItem(song) {
+    selectedSong = song;
+    if (loadedPackage && loadedPackage.songMeta.md5 !== song.md5) {
+      loadedPackage = null;
+    }
+    highlightSelectedRow();
+
+    document.getElementById('inspector-empty').classList.add('hidden');
+    document.getElementById('inspector-content').classList.remove('hidden');
+
+    const artEl = document.getElementById('insp-art');
+    artEl.src = song.albumArtUrl;
+    artEl.onerror = () => { artEl.src = song.fallbackArtUrl; };
+
+    document.getElementById('insp-length').textContent = song.lengthFormatted || '—';
+    document.getElementById('insp-title').textContent = song.name;
+    document.getElementById('insp-artist').textContent = song.artist;
+    document.getElementById('insp-album').textContent = song.album || '—';
+    document.getElementById('insp-charter').textContent = song.charter || '—';
+    document.getElementById('insp-year').textContent = song.year || '—';
+    document.getElementById('insp-genre').textContent = song.genre || 'Rock';
+
+    updateBackdropImage(song.albumArtUrl);
+
+    // Populate chart feature badges
+    const badgesEl = document.getElementById('insp-badges');
+    const tags = [];
+    if (song.source === 'online') tags.push('LIVE .SNG STREAM');
+    if (song.source === 'builtin') tags.push('MULTI-STEM SYNTH');
+    if (song.notesData) {
+      if (song.notesData.hasTapNotes) tags.push('TAPS');
+      if (song.notesData.hasOpenNotes) tags.push('OPEN NOTES');
+      if (song.notesData.hasSoloSections) tags.push('SOLO');
+      if (song.notesData.hasLyrics) tags.push('LYRICS');
+    }
+    badgesEl.innerHTML = tags.map((t) => `<span class="mini-tag">${t}</span>`).join('');
+
+    // Personal best display
+    const best = getBestScoreForSong(song.md5);
+    const pbBox = document.getElementById('insp-pb-box');
+    if (best) {
+      pbBox.classList.remove('hidden');
+      document.getElementById('insp-pb-val').textContent =
+        `${best.score.toLocaleString()} (${best.fc ? 'FC' : best.stars + '*'} // ${best.pct}%)`;
+    } else {
+      pbBox.classList.add('hidden');
+    }
+
+    // Populate Instrument & Difficulty selectors from notesData (or already unpacked chart!)
+    populateSetupDropdowns(song, loadedPackage?.parsedChart || null);
+  }
+
+  function populateSetupDropdowns(song, parsedChart) {
+    const instSelect = document.getElementById('setup-instrument');
+    const diffSelect = document.getElementById('setup-difficulty');
+    const preferredInst = document.getElementById('filter-instrument')?.value || 'guitar';
+
+    let available = [];
+    if (parsedChart && parsedChart.availableTracks.length) {
+      available = parsedChart.availableTracks;
+    } else if (song.notesData && Array.isArray(song.notesData.noteCounts)) {
+      const byInst = {};
+      const validInst = new Set(['guitar', 'bass', 'rhythm', 'keys', 'guitarcoop']);
+      for (const nc of song.notesData.noteCounts) {
+        if (!validInst.has(nc.instrument) || nc.count <= 0) continue;
+        if (!byInst[nc.instrument]) byInst[nc.instrument] = [];
+        byInst[nc.instrument].push({
+          id: nc.difficulty,
+          label: `${capitalize(nc.difficulty)} (${nc.count.toLocaleString()} notes)`,
+          noteCount: nc.count
+        });
+      }
+      const orderDiff = ['expert', 'hard', 'medium', 'easy'];
+      available = Object.keys(byInst).map((inst) => ({
+        id: inst,
+        label: window.ChartParser.INSTRUMENT_LABELS[inst] || inst,
+        difficulties: byInst[inst].sort((a, b) => orderDiff.indexOf(a.id) - orderDiff.indexOf(b.id))
+      }));
+    }
+
+    if (!available.length) {
+      available = [{
+        id: 'guitar',
+        label: 'LEAD GUITAR',
+        difficulties: [
+          { id: 'expert', label: 'EXPERT' },
+          { id: 'hard', label: 'HARD' },
+          { id: 'medium', label: 'MEDIUM' },
+          { id: 'easy', label: 'EASY' }
+        ]
+      }];
+    }
+
+    instSelect.innerHTML = available
+      .map((a) => `<option value="${a.id}">${a.label}</option>`)
+      .join('');
+
+    if (available.some((a) => a.id === preferredInst)) {
+      instSelect.value = preferredInst;
+    }
+
+    const syncDiffOptions = () => {
+      const cur = available.find((a) => a.id === instSelect.value) || available[0];
+      const prevDiff = diffSelect.value || document.getElementById('filter-difficulty')?.value || 'expert';
+      diffSelect.innerHTML = cur.difficulties
+        .map((d) => `<option value="${d.id}">${d.noteCount ? `${capitalize(d.id)} (${d.noteCount.toLocaleString()} notes)` : d.label}</option>`)
+        .join('');
+      if (cur.difficulties.some((d) => d.id === prevDiff)) {
+        diffSelect.value = prevDiff;
+      }
+    };
+
+    instSelect.onchange = syncDiffOptions;
+    syncDiffOptions();
+  }
+
+  /* ==================== STREAMING & STARTING GAMEPLAY ==================== */
+
+  async function handlePlaySelectedSong() {
+    if (!selectedSong || isStreaming) return;
+    isStreaming = true;
+
+    const playBtn = document.getElementById('btn-play-song');
+    const progBox = document.getElementById('stream-progress-box');
+    const stageTxt = document.getElementById('stream-stage-text');
+    const pctTxt = document.getElementById('stream-pct-text');
+    const barFill = document.getElementById('stream-bar-fill');
+
+    playBtn.disabled = true;
+    progBox.classList.remove('hidden');
+
+    const updateProgress = (msg, pct) => {
+      stageTxt.textContent = msg;
+      pctTxt.textContent = `${pct}%`;
+      barFill.style.width = `${pct}%`;
+    };
+
+    try {
+      window.AudioEngine.ensureContext();
+
+      let pkg = loadedPackage;
+      if (!pkg || pkg.songMeta.md5 !== selectedSong.md5) {
+        if (selectedSong.source === 'builtin') {
+          updateProgress('Synthesizing multi-stem rock audio...', 45);
+          pkg = window.AudioEngine.buildBuiltinSongPackage(selectedSong.id);
+        } else if (selectedSong.source === 'online') {
+          pkg = await window.SngLoader.loadOnlineSongPackage(selectedSong, updateProgress);
+        }
+        loadedPackage = pkg;
+      }
+
+      if (!pkg || !pkg.parsedChart.availableTracks.length) {
+        throw new Error('This song package contains no playable 5-fret guitar/bass/keys tracks.');
+      }
+
+      // Ensure chosen instrument & difficulty exist in the parsed chart (fallback gracefully if needed)
+      let chosenInst = document.getElementById('setup-instrument').value;
+      let chosenDiff = document.getElementById('setup-difficulty').value;
+      if (!pkg.parsedChart.tracks[chosenInst]) {
+        chosenInst = pkg.parsedChart.availableTracks[0].id;
+      }
+      if (!pkg.parsedChart.tracks[chosenInst][chosenDiff]) {
+        const avail = pkg.parsedChart.availableTracks.find((t) => t.id === chosenInst);
+        chosenDiff = avail.difficulties[0].id;
+      }
+
+      updateProgress('Decoding multi-track WebAudio stems...', 97);
+      const fallbackSec = (selectedSong.songLengthMs || 120000) / 1000;
+      await window.AudioEngine.prepareSongAudio(pkg.audioFiles, pkg.preDecodedStems, fallbackSec);
+
+      updateProgress('Launching highway!', 100);
+      updateBackdropImage(pkg.backgroundUrl || selectedSong.albumArtUrl);
+
+      const songSpeed = (Number(document.getElementById('setup-speed').value) || 100) / 100;
+      const noteSpeed = Number(document.getElementById('setup-notespeed').value) || settings.noteSpeed;
+      const modifier = document.getElementById('setup-modifier').value || 'normal';
+      const noFail = document.getElementById('chk-no-fail').checked;
+      const leftyFlip = document.getElementById('chk-lefty-flip').checked;
+
+      settings.noteSpeed = noteSpeed;
+      settings.noFail = noFail;
+      settings.leftyFlip = leftyFlip;
+      saveSettings();
+
+      showScreen('screen-game');
+
+      window.Gameplay.startSession({
+        songMeta: pkg.songMeta,
+        parsedChart: pkg.parsedChart,
+        instrument: chosenInst,
+        difficulty: chosenDiff,
+        modifier,
+        songSpeed,
+        noteSpeed,
+        noFail,
+        leftyFlip,
+        getAudioOffsetMs: () => settings.audioOffsetMs,
+        getAutoSp: () => settings.autoSp,
+        getShowTimingMs: () => settings.showTimingMs
+      });
+    } catch (err) {
+      console.error(err);
+      stageTxt.textContent = `ERROR: ${err.message}`;
+      pctTxt.textContent = 'ERR';
+    } finally {
+      isStreaming = false;
+      playBtn.disabled = false;
+      setTimeout(() => {
+        if (!isStreaming && !window.Gameplay.isActive()) {
+          // Keep error visible if failed, hide if started
+        } else if (window.Gameplay.isActive()) {
+          progBox.classList.add('hidden');
+        }
+      }, 400);
+    }
+  }
+
+  /* ==================== POST-SONG RESULTS ==================== */
+
+  function handleSongCompleted(summary) {
+    saveHighScore(summary);
+    showScreen('screen-results');
+
+    document.getElementById('res-fc-banner').classList.toggle('hidden', !summary.isFullCombo);
+    document.getElementById('res-title').textContent = summary.songMeta.name;
+    document.getElementById('res-artist').textContent =
+      `${summary.songMeta.artist} • ${capitalize(summary.difficulty)} ${capitalize(summary.instrument)}`;
+
+    document.getElementById('res-stars').textContent =
+      summary.stars >= 6 ? `★ × ${summary.stars}` : ('★'.repeat(summary.stars) + '☆'.repeat(Math.max(0, 5 - summary.stars)));
+    document.getElementById('res-score').textContent = summary.score.toLocaleString();
+    document.getElementById('res-pct').textContent = `${summary.pct.toFixed(1)}%`;
+
+    document.getElementById('res-notes-hit').textContent =
+      `${summary.notesHit.toLocaleString()} / ${summary.totalNotes.toLocaleString()}`;
+    document.getElementById('res-best-streak').textContent = summary.bestStreak.toLocaleString();
+    document.getElementById('res-overstrums').textContent = String(summary.overstrums);
+    document.getElementById('res-avg-timing').textContent =
+      `${summary.avgTimingMs > 0 ? '+' : ''}${summary.avgTimingMs} ms`;
+    document.getElementById('res-sp-phrases').textContent =
+      `${summary.spPhrasesEarned} / ${summary.spPhrasesTotal}`;
+    document.getElementById('res-speed').textContent = `${Math.round(summary.songSpeed * 100)}%`;
+
+    const secList = document.getElementById('res-sections-list');
+    secList.innerHTML = summary.sections
+      .map((s) => `<div class="res-sec-pill">
+        <span>${escapeHtml(s.name)}</span>
+        <strong style="color:${s.pct === 100 ? '#36ff7a' : '#ffc837'}">${s.pct}%</strong>
+      </div>`)
+      .join('');
+
+    // Refresh song rows so PB badge updates
+    if (currentSongs.length) renderSongList(currentSongs);
+  }
+
+  /* ==================== CALIBRATION TAP WIZARD ==================== */
+
+  function startCalibrationWizard() {
+    if (calibActive) {
+      stopCalibrationWizard('Cancelled.');
+      return;
+    }
+    window.AudioEngine.ensureContext();
+    calibActive = true;
+    calibExpectedTimes = [];
+    calibTapOffsets = [];
+
+    const btn = document.getElementById('btn-calib-tap');
+    const status = document.getElementById('calib-status-text');
+    btn.textContent = 'STOP CALIBRATOR';
+    status.textContent = 'WAIT 4 CLICKS, THEN TAP SPACE ON BEATS 5-12';
+
+    const beatMs = 500; // 120 BPM
+    let step = 0;
+    const startPerf = performance.now() + 250;
+
+    calibInterval = setInterval(() => {
+      const expected = startPerf + step * beatMs;
+      window.AudioEngine.playCalibrationTick(step % 4 === 0);
+      if (step >= 4 && step < 12) {
+        calibExpectedTimes.push(performance.now());
+        status.textContent = `TAP NOW! (${step - 3} / 8)`;
+      }
+      step++;
+      if (step >= 13) {
+        finishCalibrationWizard();
+      }
+    }, beatMs);
+  }
+
+  function handleCalibrationKeyTap(e) {
+    if (!calibActive || calibExpectedTimes.length === 0) return;
+    if (e.repeat) return;
+    const now = performance.now();
+    const lastBeat = calibExpectedTimes[calibExpectedTimes.length - 1];
+    const diff = now - lastBeat;
+    if (Math.abs(diff) <= 240) {
+      calibTapOffsets.push(diff);
+    }
+  }
+
+  function finishCalibrationWizard() {
+    if (calibInterval) clearInterval(calibInterval);
+    calibInterval = null;
+    calibActive = false;
+
+    const btn = document.getElementById('btn-calib-tap');
+    const status = document.getElementById('calib-status-text');
+    btn.textContent = 'RUN 8-BEAT CLICK CALIBRATOR';
+
+    if (calibTapOffsets.length >= 3) {
+      const avg = Math.round(
+        calibTapOffsets.reduce((a, b) => a + b, 0) / calibTapOffsets.length / 5
+      ) * 5;
+      const clamped = Math.max(-250, Math.min(250, avg));
+      settings.audioOffsetMs = clamped;
+      saveSettings();
+      syncSettingsDOM();
+      status.textContent = `LOCKED IN AT ${clamped > 0 ? '+' : ''}${clamped} MS (${calibTapOffsets.length} TAPS)`;
+    } else {
+      status.textContent = 'TOO FEW TAPS — TAP SPACE ON BEATS 5-12.';
+    }
+  }
+
+  function stopCalibrationWizard(msg = '') {
+    if (calibInterval) clearInterval(calibInterval);
+    calibInterval = null;
+    calibActive = false;
+    document.getElementById('btn-calib-tap').textContent = 'RUN 8-BEAT CLICK CALIBRATOR';
+    document.getElementById('calib-status-text').textContent = msg;
+  }
+
+  /* ==================== SETTINGS & UI EVENT WIRING ==================== */
+
+  function syncSettingsDOM() {
+    document.getElementById('opt-audio-offset').value = settings.audioOffsetMs;
+    document.getElementById('val-audio-offset').textContent =
+      `${settings.audioOffsetMs > 0 ? '+' : ''}${settings.audioOffsetMs} ms`;
+
+    document.getElementById('opt-master-vol').value = settings.masterVol;
+    document.getElementById('val-master-vol').textContent = `${settings.masterVol}%`;
+    window.AudioEngine.setMasterVolume(settings.masterVol / 100);
+
+    document.getElementById('opt-sfx-vol').value = settings.sfxVol;
+    document.getElementById('val-sfx-vol').textContent = `${settings.sfxVol}%`;
+    window.AudioEngine.setSfxVolume(settings.sfxVol / 100);
+
+    document.getElementById('opt-highway-speed').value = settings.noteSpeed;
+    document.getElementById('val-highway-speed').textContent = String(settings.noteSpeed);
+    document.getElementById('setup-notespeed').value = settings.noteSpeed;
+    document.getElementById('lbl-note-speed').textContent = String(settings.noteSpeed);
+
+    document.getElementById('opt-mute-on-miss').checked = settings.muteOnMiss;
+    window.AudioEngine.setMuteOnMiss(settings.muteOnMiss);
+
+    document.getElementById('opt-auto-sp').checked = settings.autoSp;
+    document.getElementById('opt-show-fps').checked = settings.showTimingMs;
+    document.getElementById('opt-stage-bg').checked = settings.showStageBg;
+
+    document.getElementById('chk-no-fail').checked = settings.noFail;
+    document.getElementById('chk-lefty-flip').checked = settings.leftyFlip;
+  }
+
+  function openControlsModal() {
+    window.Controls.renderBindingsTable();
+    document.getElementById('modal-controls').classList.remove('hidden');
+  }
+
+  function openSettingsModal() {
+    syncSettingsDOM();
+    document.getElementById('modal-settings').classList.remove('hidden');
+  }
+
+  function wireEvents() {
+    // Top bar & Home menu
+    document.getElementById('btn-home-logo').addEventListener('click', () => showScreen('screen-home'));
+    document.getElementById('btn-control-mode-pill').addEventListener('click', () => {
+      window.Controls.setGamepadMode(!window.Controls.isGamepadMode());
+    });
+    document.getElementById('btn-open-controls').addEventListener('click', openControlsModal);
+    document.getElementById('btn-open-settings').addEventListener('click', openSettingsModal);
+
+    document.getElementById('btn-menu-online').addEventListener('click', () => {
+      showScreen('screen-library');
+      switchLibraryTab('online');
+    });
+    document.getElementById('btn-menu-quickplay').addEventListener('click', () => {
+      showScreen('screen-library');
+      switchLibraryTab('builtin');
+    });
+    document.getElementById('btn-menu-controls').addEventListener('click', openControlsModal);
+    document.getElementById('btn-menu-settings').addEventListener('click', openSettingsModal);
+
+    // Library tabs
+    document.getElementById('tab-online').addEventListener('click', () => switchLibraryTab('online'));
+    document.getElementById('tab-builtin').addEventListener('click', () => switchLibraryTab('builtin'));
+    document.getElementById('tab-local').addEventListener('click', () => switchLibraryTab('local'));
+
+    // Online Search & Quick Setlist Chips
+    document.getElementById('search-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      currentQuery = document.getElementById('search-input').value;
+      updateActivePresetChip(currentQuery);
+      fetchOnlinePage(1);
+    });
+    document.getElementById('btn-clear-search').addEventListener('click', () => {
+      document.getElementById('search-input').value = '';
+      currentQuery = '';
+      updateActivePresetChip('');
+      fetchOnlinePage(1);
+    });
+    document.getElementById('filter-instrument').addEventListener('change', () => fetchOnlinePage(1));
+    document.getElementById('filter-difficulty').addEventListener('change', () => fetchOnlinePage(1));
+
+    for (const chip of document.querySelectorAll('.preset-chip')) {
+      chip.addEventListener('click', () => {
+        const q = chip.dataset.query || '';
+        document.getElementById('search-input').value = q;
+        currentQuery = q;
+        updateActivePresetChip(q);
+        fetchOnlinePage(1);
+      });
+    }
+
+    document.getElementById('btn-prev-page').addEventListener('click', () => {
+      if (currentPage > 1) fetchOnlinePage(currentPage - 1);
+    });
+    document.getElementById('btn-next-page').addEventListener('click', () => {
+      fetchOnlinePage(currentPage + 1);
+    });
+
+    // Local Drag & Drop
+    const dz = document.getElementById('dropzone');
+    const fileInput = document.getElementById('local-file-input');
+    const handleFiles = async (fileList) => {
+      try {
+        const st = document.getElementById('song-list-status');
+        st.textContent = 'Unpacking local chart in memory...';
+        st.classList.remove('hidden');
+        const pkg = await window.SngLoader.loadLocalFiles(fileList);
+        st.classList.add('hidden');
+        loadedPackage = pkg;
+        currentSongs = [pkg.songMeta, ...currentSongs.filter((s) => s.source === 'local')];
+        renderSongList(currentSongs);
+        selectSongItem(pkg.songMeta);
+        populateSetupDropdowns(pkg.songMeta, pkg.parsedChart);
+      } catch (err) {
+        const st = document.getElementById('song-list-status');
+        st.textContent = `ERROR: ${err.message}`;
+        st.classList.remove('hidden');
+      }
+    };
+    dz.addEventListener('dragover', (e) => { e.preventDefault(); dz.classList.add('dragover'); });
+    dz.addEventListener('dragleave', () => dz.classList.remove('dragover'));
+    dz.addEventListener('drop', (e) => {
+      e.preventDefault();
+      dz.classList.remove('dragover');
+      if (e.dataTransfer?.files?.length) handleFiles(e.dataTransfer.files);
+    });
+    fileInput.addEventListener('change', () => {
+      if (fileInput.files?.length) handleFiles(fileInput.files);
+    });
+
+    // Song Setup Controls
+    document.getElementById('setup-speed').addEventListener('input', (e) => {
+      document.getElementById('lbl-song-speed').textContent = `${e.target.value}%`;
+    });
+    document.getElementById('setup-notespeed').addEventListener('input', (e) => {
+      document.getElementById('lbl-note-speed').textContent = e.target.value;
+    });
+    document.getElementById('chk-gamepad-mode').addEventListener('change', (e) => {
+      window.Controls.setGamepadMode(e.target.checked);
+    });
+    document.getElementById('btn-play-song').addEventListener('click', handlePlaySelectedSong);
+
+    // Pause & Fail Overlays
+    document.getElementById('btn-hud-pause').addEventListener('click', () => window.Gameplay.pause());
+    document.getElementById('btn-pause-resume').addEventListener('click', () => window.Gameplay.resume());
+    document.getElementById('btn-pause-restart').addEventListener('click', () => window.Gameplay.restart());
+    document.getElementById('btn-pause-controls').addEventListener('click', openControlsModal);
+    document.getElementById('btn-pause-settings').addEventListener('click', openSettingsModal);
+    document.getElementById('btn-pause-quit').addEventListener('click', () => {
+      window.Gameplay.stopSession();
+      document.getElementById('stream-progress-box').classList.add('hidden');
+      showScreen('screen-library');
+    });
+
+    document.getElementById('btn-fail-retry').addEventListener('click', () => window.Gameplay.restart());
+    document.getElementById('btn-fail-nofail').addEventListener('click', () => {
+      settings.noFail = true;
+      document.getElementById('chk-no-fail').checked = true;
+      saveSettings();
+      window.Gameplay.restart({ forceNoFail: true });
+    });
+    document.getElementById('btn-fail-quit').addEventListener('click', () => {
+      window.Gameplay.stopSession();
+      document.getElementById('stream-progress-box').classList.add('hidden');
+      showScreen('screen-library');
+    });
+
+    // Results Screen buttons
+    document.getElementById('btn-res-replay').addEventListener('click', () => {
+      showScreen('screen-game');
+      window.Gameplay.restart();
+    });
+    document.getElementById('btn-res-library').addEventListener('click', () => {
+      document.getElementById('stream-progress-box').classList.add('hidden');
+      showScreen('screen-library');
+    });
+
+    // Controls Modal
+    document.getElementById('btn-close-controls').addEventListener('click', () => {
+      document.getElementById('modal-controls').classList.add('hidden');
+    });
+    document.getElementById('btn-done-controls').addEventListener('click', () => {
+      document.getElementById('modal-controls').classList.add('hidden');
+    });
+    document.getElementById('btn-reset-controls').addEventListener('click', () => {
+      window.Controls.applyPreset('ch_default');
+    });
+    document.getElementById('modal-chk-gamepad-mode').addEventListener('change', (e) => {
+      window.Controls.setGamepadMode(e.target.checked);
+    });
+    for (const btn of document.querySelectorAll('[data-bind-preset]')) {
+      btn.addEventListener('click', () => window.Controls.applyPreset(btn.dataset.bindPreset));
+    }
+
+    // Settings & Calibration Modal
+    const closeSettings = () => {
+      stopCalibrationWizard();
+      document.getElementById('modal-settings').classList.add('hidden');
+    };
+    document.getElementById('btn-close-settings').addEventListener('click', closeSettings);
+    document.getElementById('btn-done-settings').addEventListener('click', closeSettings);
+
+    document.getElementById('opt-audio-offset').addEventListener('input', (e) => {
+      settings.audioOffsetMs = Number(e.target.value);
+      syncSettingsDOM();
+      saveSettings();
+    });
+    document.getElementById('opt-master-vol').addEventListener('input', (e) => {
+      settings.masterVol = Number(e.target.value);
+      syncSettingsDOM();
+      saveSettings();
+    });
+    document.getElementById('opt-sfx-vol').addEventListener('input', (e) => {
+      settings.sfxVol = Number(e.target.value);
+      syncSettingsDOM();
+      saveSettings();
+    });
+    document.getElementById('opt-highway-speed').addEventListener('input', (e) => {
+      settings.noteSpeed = Number(e.target.value);
+      syncSettingsDOM();
+      saveSettings();
+    });
+    document.getElementById('opt-mute-on-miss').addEventListener('change', (e) => {
+      settings.muteOnMiss = e.target.checked;
+      syncSettingsDOM();
+      saveSettings();
+    });
+    document.getElementById('opt-auto-sp').addEventListener('change', (e) => {
+      settings.autoSp = e.target.checked;
+      saveSettings();
+    });
+    document.getElementById('opt-show-fps').addEventListener('change', (e) => {
+      settings.showTimingMs = e.target.checked;
+      saveSettings();
+    });
+    document.getElementById('opt-stage-bg').addEventListener('change', (e) => {
+      settings.showStageBg = e.target.checked;
+      saveSettings();
+      updateBackdropImage(selectedSong?.albumArtUrl || null);
+    });
+
+    document.getElementById('btn-calib-tap').addEventListener('click', startCalibrationWizard);
+    window.addEventListener('keydown', handleCalibrationKeyTap);
+
+    // Live in-game [ and ] +/-5ms offset nudging (when not bound to frets/strum)
+    window.addEventListener('keydown', (e) => {
+      if (!window.Gameplay.isActive() || window.Gameplay.isPaused()) return;
+      const b = window.Controls.getBindings();
+      const usedCodes = new Set(Object.values(b).flatMap((x) => [x.kb1, x.kb2]).filter(Boolean));
+      if (!usedCodes.has(e.code)) {
+        if (e.code === 'BracketLeft') {
+          settings.audioOffsetMs = Math.max(-250, settings.audioOffsetMs - 5);
+          saveSettings();
+        } else if (e.code === 'BracketRight') {
+          settings.audioOffsetMs = Math.min(250, settings.audioOffsetMs + 5);
+          saveSettings();
+        }
+      }
+    });
+
+    // Keep gamepad live tester polling even when sitting on menus
+    setInterval(() => {
+      if (!window.Gameplay.isActive()) {
+        window.Controls.pollGamepads();
+      }
+    }, 50);
+  }
+
+  function updateActivePresetChip(query) {
+    for (const chip of document.querySelectorAll('.preset-chip')) {
+      chip.classList.toggle('active', (chip.dataset.query || '') === query);
+    }
+  }
+
+  function getSongMaxNps(song) {
+    const arr = song.notesData?.maxNps;
+    if (!Array.isArray(arr) || !arr.length) return null;
+    const g = arr.find((x) => x.instrument === 'guitar') || arr[0];
+    return g?.nps ? Math.round(g.nps * 10) / 10 : null;
+  }
+
+  function formatDifficultyTierHtml(diff) {
+    const skullSvg = '<svg viewBox="0 0 24 24"><use href="#ico-skull"/></svg>';
+    if (diff === undefined || diff === null || diff < 0) {
+      return `${skullSvg}<span>CUSTOM</span>`;
+    }
+    const count = Math.max(1, Math.min(5, Math.ceil((Math.min(6, Math.max(0, diff)) + 1) / 1.4)));
+    return `${skullSvg.repeat(count)}<span>T${diff}</span>`;
+  }
+
+  function capitalize(s) {
+    return s ? s[0].toUpperCase() + s.slice(1) : '';
+  }
+
+  function escapeHtml(s) {
+    return String(s ?? '').replace(/[<>&"]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' }[c]));
+  }
+
+  function boot() {
+    loadPersistedState();
+    window.Controls.init();
+    window.HighwayRenderer.init(document.getElementById('game-canvas'));
+    window.Gameplay.init({
+      onComplete: handleSongCompleted,
+      onFailed: () => {}
+    });
+    syncSettingsDOM();
+    wireEvents();
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', boot);
+  } else {
+    boot();
+  }
+})();
