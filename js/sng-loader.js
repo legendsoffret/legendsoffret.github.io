@@ -75,28 +75,132 @@
   }
 
   /**
-   * Search Chorus Encore online Clone Hero database
+   * Search Chorus Encore online Clone Hero / Rock Band database
+   * Supports selectable searchField ('any'|'artist'|'artist_exact'|'name'|'album'|'charter')
+   * and vocalsOnly=true using /search/advanced (10,600+ real pitched SingStar/RB vocal charts!)
    */
-  async function searchOnlineSongs({ query = '', page = 1, instrument = 'guitar', difficulty = '' } = {}) {
-    const body = {
-      search: query.trim(),
-      page: Math.max(1, Number(page) || 1)
-    };
-    if (instrument) body.instrument = instrument;
-    if (difficulty) body.difficulty = difficulty;
+  async function searchOnlineSongs({
+    query = '',
+    searchField = 'any',
+    page = 1,
+    instrument = 'guitar',
+    difficulty = '',
+    vocalsOnly = false
+  } = {}) {
+    const cleanQ = query.trim();
+    const safePage = Math.max(1, Number(page) || 1);
 
-    const resp = await fetch(`${ENCORE_API}/search`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body)
-    });
+    let rawList = [];
+    let foundCount = 0;
 
-    if (!resp.ok) {
-      throw new Error(`Chorus Encore search returned HTTP ${resp.status}`);
+    // Field-scoped advanced search (e.g. Artist Only, Exact Artist, Song Title, Album, Charter)
+    if (cleanQ && searchField && searchField !== 'any') {
+      const advBody = { page: safePage };
+      if (vocalsOnly) {
+        advBody.hasVocals = true;
+      } else {
+        if (instrument) advBody.instrument = instrument;
+        if (difficulty) advBody.difficulty = difficulty;
+      }
+
+      const isExact = searchField === 'artist_exact';
+      const targetKey = isExact ? 'artist' : searchField; // 'artist' | 'name' | 'album' | 'charter'
+      advBody[targetKey] = { value: cleanQ, exact: isExact, exclude: false };
+
+      const resp = await fetch(`${ENCORE_API}/search/advanced`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(advBody)
+      });
+      if (!resp.ok) throw new Error(`Chorus Encore advanced search HTTP ${resp.status}`);
+      const json = await resp.json();
+      rawList = Array.isArray(json.data) ? json.data : [];
+      foundCount = json.found || rawList.length;
+
+      // Sort exact artist name matches to the top when searching non-exact Artist
+      if (targetKey === 'artist' && !isExact) {
+        const lowerQ = cleanQ.toLowerCase();
+        rawList.sort((a, b) => {
+          const aEx = stripRichTags(a.artist).toLowerCase() === lowerQ ? 0 : 1;
+          const bEx = stripRichTags(b.artist).toLowerCase() === lowerQ ? 0 : 1;
+          return aEx - bEx;
+        });
+      }
+    } else if (vocalsOnly) {
+      if (!cleanQ) {
+        const resp = await fetch(`${ENCORE_API}/search/advanced`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ hasVocals: true, page: safePage })
+        });
+        if (!resp.ok) throw new Error(`Chorus Encore vocal search HTTP ${resp.status}`);
+        const json = await resp.json();
+        rawList = Array.isArray(json.data) ? json.data : [];
+        foundCount = json.found || rawList.length;
+      } else {
+        // Search across standard full-text + advanced name/artist with hasVocals:true in parallel!
+        const [rStd, rName, rArt] = await Promise.all([
+          fetch(`${ENCORE_API}/search`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ search: cleanQ, page: safePage })
+          }).then((r) => (r.ok ? r.json() : { data: [] })).catch(() => ({ data: [] })),
+          fetch(`${ENCORE_API}/search/advanced`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ name: { value: cleanQ, exact: false, exclude: false }, hasVocals: true, page: safePage })
+          }).then((r) => (r.ok ? r.json() : { data: [] })).catch(() => ({ data: [] })),
+          fetch(`${ENCORE_API}/search/advanced`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ artist: { value: cleanQ, exact: false, exclude: false }, hasVocals: true, page: safePage })
+          }).then((r) => (r.ok ? r.json() : { data: [] })).catch(() => ({ data: [] }))
+        ]);
+
+        const seen = new Set();
+        const merged = [];
+        const addIfVocal = (arr, strictPitched) => {
+          for (const item of arr || []) {
+            if (!item || !item.md5 || seen.has(item.md5)) continue;
+            const ok = strictPitched
+              ? Boolean(item.notesData?.hasVocals)
+              : Boolean(item.notesData?.hasVocals || item.notesData?.hasLyrics);
+            if (ok) {
+              seen.add(item.md5);
+              merged.push(item);
+            }
+          }
+        };
+        // Prioritize true MIDI pitched vocals first, then lyric charts!
+        addIfVocal(rStd.data, true);
+        addIfVocal(rName.data, true);
+        addIfVocal(rArt.data, true);
+        addIfVocal(rStd.data, false);
+        rawList = merged;
+        foundCount = Math.max(merged.length, (rName.found || 0) + (rArt.found || 0));
+      }
+    } else {
+      const body = {
+        search: cleanQ,
+        page: safePage
+      };
+      if (instrument) body.instrument = instrument;
+      if (difficulty) body.difficulty = difficulty;
+
+      const resp = await fetch(`${ENCORE_API}/search`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+      });
+
+      if (!resp.ok) {
+        throw new Error(`Chorus Encore search returned HTTP ${resp.status}`);
+      }
+
+      const json = await resp.json();
+      rawList = Array.isArray(json.data) ? json.data : [];
+      foundCount = json.found || rawList.length;
     }
-
-    const json = await resp.json();
-    const rawList = Array.isArray(json.data) ? json.data : [];
 
     const songs = rawList
       .filter((item) => item && item.md5)
@@ -136,9 +240,9 @@
       });
 
     return {
-      found: json.found || songs.length,
-      outOf: json.out_of || json.found || songs.length,
-      page: json.page || page,
+      found: foundCount || songs.length,
+      outOf: foundCount || songs.length,
+      page: safePage,
       songs
     };
   }
@@ -607,6 +711,9 @@
       if (ext === 'chart') {
         chartFile = f;
         chartFormat = 'chart';
+      } else if (ext === 'txt' && !chartFile) {
+        chartFile = f;
+        chartFormat = 'ultrastar';
       } else if ((ext === 'mid' || ext === 'midi') && !chartFile) {
         chartFile = f;
         chartFormat = 'mid';
@@ -635,13 +742,15 @@
     }
 
     const chartBytes = new Uint8Array(await chartFile.arrayBuffer());
-    const parsedChart = window.ChartParser.parseChartAuto(chartBytes, chartFormat, {
-      delayMs: Number(iniMeta.delay || 0),
-      hopoFrequency: Number(iniMeta.hopo_frequency || 0),
-      eighthNoteHopo: iniMeta.eighthnote_hopo === '1' || iniMeta.eighthnote_hopo === 'true',
-      sustainCutoffThreshold: Number(iniMeta.sustain_cutoff_threshold ?? -1),
-      chordSnapThreshold: Number(iniMeta.chord_snap_threshold || 0)
-    });
+    const parsedChart = chartFormat === 'ultrastar'
+      ? window.ChartParser.parseUltraStarTxt(new TextDecoder('utf-8').decode(chartBytes))
+      : window.ChartParser.parseChartAuto(chartBytes, chartFormat, {
+          delayMs: Number(iniMeta.delay || 0),
+          hopoFrequency: Number(iniMeta.hopo_frequency || 0),
+          eighthNoteHopo: iniMeta.eighthnote_hopo === '1' || iniMeta.eighthnote_hopo === 'true',
+          sustainCutoffThreshold: Number(iniMeta.sustain_cutoff_threshold ?? -1),
+          chordSnapThreshold: Number(iniMeta.chord_snap_threshold || 0)
+        });
 
     const cleanTitle = stripRichTags(iniMeta.name || parsedChart.metadata.name || chartFile.name);
     const cleanArtist = stripRichTags(iniMeta.artist || parsedChart.metadata.artist || 'Custom Artist');
@@ -679,9 +788,138 @@
     memoryCache.set(key, pkg);
   }
 
+  /* ==================== OFFICIAL OPEN ULTRASTAR GITHUB LIBRARY ==================== */
+
+  const ULTRASTAR_GH_DIR_API = 'https://api.github.com/repos/UltraStar-Deluxe/songs/contents/Creative%20Commons';
+  const ULTRASTAR_RAW_BASE = 'https://raw.githubusercontent.com/UltraStar-Deluxe/songs/master/Creative%20Commons';
+  let cachedUltraStarCatalog = null;
+
+  async function fetchUltraStarOpenSongs(query = '', searchField = 'any') {
+    if (!cachedUltraStarCatalog) {
+      const resp = await fetch(ULTRASTAR_GH_DIR_API, {
+        headers: { Accept: 'application/vnd.github+json' }
+      });
+      if (!resp.ok) {
+        throw new Error(`UltraStar GitHub catalog returned HTTP ${resp.status}`);
+      }
+      const items = await resp.json();
+      cachedUltraStarCatalog = (Array.isArray(items) ? items : [])
+        .filter((it) => it && it.type === 'dir')
+        .map((it) => {
+          const dashIdx = it.name.indexOf(' - ');
+          const artist = dashIdx > 0 ? it.name.slice(0, dashIdx).trim() : 'UltraStar Artist';
+          const name = dashIdx > 0 ? it.name.slice(dashIdx + 3).trim() : it.name;
+          const encFolder = encodeURIComponent(it.name);
+          const coverUrl = `${ULTRASTAR_RAW_BASE}/${encFolder}/cover.jpg`;
+          return {
+            id: 'us_' + it.name,
+            md5: 'us_' + hashCode(it.name),
+            source: 'ultrastar_gh',
+            folderName: it.name,
+            apiUrl: it.url,
+            name,
+            artist,
+            album: 'UltraStar Open Vault',
+            charter: 'UltraStar Deluxe',
+            year: 'CC',
+            genre: 'Indie / Geek Rock',
+            lengthFormatted: 'KARAOKE',
+            albumArtUrl: coverUrl,
+            fallbackArtUrl: makeFallbackArt(name, artist),
+            notesData: { hasVocals: true, hasLyrics: true }
+          };
+        });
+    }
+
+    const q = query.trim().toLowerCase();
+    const filtered = q
+      ? cachedUltraStarCatalog.filter((s) => {
+          if (searchField === 'artist') return s.artist.toLowerCase().includes(q);
+          if (searchField === 'artist_exact') return s.artist.toLowerCase() === q;
+          if (searchField === 'name') return s.name.toLowerCase().includes(q);
+          return s.name.toLowerCase().includes(q) || s.artist.toLowerCase().includes(q);
+        })
+      : cachedUltraStarCatalog;
+
+    return {
+      found: filtered.length,
+      outOf: cachedUltraStarCatalog.length,
+      page: 1,
+      songs: filtered
+    };
+  }
+
+  async function loadUltraStarGithubSong(songMeta, onProgress = () => {}) {
+    if (memoryCache.has(songMeta.md5)) {
+      onProgress('Loaded from memory cache!', 100);
+      return memoryCache.get(songMeta.md5);
+    }
+
+    onProgress('Reading UltraStar folder index...', 10);
+    const dirResp = await fetch(songMeta.apiUrl, {
+      headers: { Accept: 'application/vnd.github+json' }
+    });
+    if (!dirResp.ok) throw new Error(`Failed reading UltraStar folder (HTTP ${dirResp.status})`);
+    const entries = await dirResp.json();
+
+    const txtEntry = entries.find((e) => e.name.toLowerCase().endsWith('.txt') && !e.name.toLowerCase().includes('license'));
+    if (!txtEntry) throw new Error('No UltraStar .txt chart found in folder');
+
+    // Prefer .ogg first (smaller, fast decode), fallback to .mp3
+    const audioEntry =
+      entries.find((e) => e.name.toLowerCase().endsWith('.ogg')) ||
+      entries.find((e) => e.name.toLowerCase().endsWith('.mp3')) ||
+      entries.find((e) => e.name.toLowerCase().endsWith('.opus') || e.name.toLowerCase().endsWith('.wav'));
+
+    if (!audioEntry) throw new Error('No playable audio file found in UltraStar folder');
+
+    const bgEntry = entries.find((e) => /^background\.(jpg|jpeg|png)$/i.test(e.name));
+
+    onProgress('Streaming UltraStar pitch notes...', 22);
+    const txtResp = await fetch(txtEntry.download_url);
+    if (!txtResp.ok) throw new Error('Failed fetching UltraStar .txt');
+    const txtContent = await txtResp.text();
+    const parsedChart = window.ChartParser.parseUltraStarTxt(txtContent);
+
+    onProgress('Streaming karaoke audio track...', 45);
+    const audBytes = await fetchByteRange(audioEntry.download_url, 0, audioEntry.size, (chunk) => {
+      // Progress updated smoothly during stream
+    });
+    // Note: raw.githubusercontent.com supports standard GET; if fetchByteRange got full buffer, use it directly
+    let finalAudioBytes = audBytes;
+    if (!finalAudioBytes || finalAudioBytes.length < 1024) {
+      const fullAud = await fetch(audioEntry.download_url);
+      finalAudioBytes = new Uint8Array(await fullAud.arrayBuffer());
+    }
+
+    const ext = audioEntry.name.split('.').pop().toLowerCase();
+    const pkg = {
+      songMeta: {
+        ...songMeta,
+        year: parsedChart.metadata.year || songMeta.year,
+        genre: parsedChart.metadata.genre || songMeta.genre
+      },
+      iniMeta: {},
+      parsedChart,
+      audioFiles: [{
+        filename: audioEntry.name,
+        stem: 'song',
+        mime: extToMime(ext),
+        bytes: finalAudioBytes
+      }],
+      backgroundUrl: bgEntry ? bgEntry.download_url : songMeta.albumArtUrl
+    };
+
+    saveToCache(songMeta.md5, pkg);
+    onProgress('Ready to sing!', 100);
+    return pkg;
+  }
+
   window.SngLoader = {
     searchOnlineSongs,
     loadOnlineSongPackage,
+    fetchUltraStarOpenSongs,
+    loadUltraStarGithubSong,
     loadLocalFiles,
     stripRichTags,
     formatDurationMs,

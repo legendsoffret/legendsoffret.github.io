@@ -265,6 +265,177 @@ kbd {
   height: 100vh;
 }
 
+a.amp-btn {
+  text-decoration: none;
+}
+
+.vocal-jump-btn {
+  border-color: #268ea6;
+}
+.vocal-jump-btn:hover {
+  background: #186f85;
+}
+
+/* ==================== SCREEN 0: Y2K GRUNGE DUAL-GAME ARCADE HUB ==================== */
+#screen-hub {
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+}
+
+.y2k-hub-wrap {
+  width: min(1040px, 96vw);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 20px;
+}
+
+.hub-zine-kicker {
+  font-family: var(--font-tape);
+  font-size: 13px;
+  letter-spacing: 3px;
+  background: #0c0a09;
+  border: 2px solid var(--brass-gold);
+  box-shadow: 4px 4px 0 #000;
+  padding: 5px 18px;
+  color: var(--brass-bright);
+  transform: rotate(-0.8deg);
+}
+
+.hub-posters-grid {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 28px;
+}
+
+.hub-poster-card {
+  position: relative;
+  text-decoration: none;
+  color: var(--paper-bone);
+  background:
+    repeating-linear-gradient(-45deg, rgba(255,255,255,0.014) 0 3px, transparent 3px 7px),
+    linear-gradient(180deg, #1c1513 0%, #0e0b0a 100%);
+  border: 3px solid var(--brass-gold);
+  outline: 2px solid #000;
+  box-shadow: 10px 10px 0 #000;
+  padding: 26px 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 12px;
+  cursor: pointer;
+  transition: transform 0.1s ease, box-shadow 0.1s ease, border-color 0.1s ease;
+}
+
+.hub-poster-card.fret-poster {
+  transform: rotate(-1.1deg);
+}
+
+.hub-poster-card.song-poster {
+  border-color: #36b9d6;
+  background:
+    repeating-linear-gradient(45deg, rgba(56,232,255,0.015) 0 3px, transparent 3px 7px),
+    linear-gradient(180deg, #131c20 0%, #0b0e10 100%);
+  transform: rotate(1.1deg);
+}
+
+.hub-poster-card:hover {
+  transform: translate(-3px, -4px) rotate(0deg);
+  border-color: var(--paper-bone);
+  box-shadow: 14px 14px 0 #000;
+}
+
+.poster-tape-tag {
+  background: var(--blood-red);
+  border: 2px solid #000;
+  box-shadow: 3px 3px 0 #000;
+  padding: 3px 12px;
+  font-family: var(--font-tape);
+  font-size: 11px;
+  letter-spacing: 1.8px;
+  color: var(--paper-bone);
+  transform: skewX(-6deg);
+}
+
+.poster-tape-tag.teal {
+  background: #166f85;
+}
+
+.hub-emblem-svg {
+  width: 220px;
+  height: 94px;
+}
+
+.hub-poster-title {
+  font-family: var(--font-rock);
+  font-size: clamp(32px, 3.8vw, 46px);
+  line-height: 1;
+  letter-spacing: 2px;
+  text-shadow: -2px -2px 0 #000, 2px -2px 0 #000, 3px 5px 0 #000;
+}
+
+.hub-poster-title span {
+  font-size: 0.62em;
+  color: var(--blood-bright);
+  vertical-align: middle;
+}
+
+.hub-poster-title.song-title-accent span {
+  color: #38e8ff;
+}
+
+.hub-poster-desc {
+  font-size: 12.5px;
+  letter-spacing: 1.1px;
+  color: var(--paper-aged);
+  max-width: 390px;
+  line-height: 1.4;
+}
+
+.hub-mini-neck {
+  border-top: none;
+  padding-top: 2px;
+}
+
+.hub-pitch-bars {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 26px;
+}
+
+.hub-pitch-bars .pbar {
+  display: inline-block;
+  height: 11px;
+  border-radius: 6px;
+  background: #38e8ff;
+  border: 2px solid #000;
+  box-shadow: 2px 3px 0 #000;
+}
+.hub-pitch-bars .p1 { width: 42px; transform: translateY(4px); }
+.hub-pitch-bars .p2.gold { width: 58px; background: #ffe066; transform: translateY(-4px); }
+.hub-pitch-bars .p3 { width: 46px; transform: translateY(1px); }
+.hub-pitch-bars .p4 { width: 38px; transform: translateY(-3px); }
+
+.hub-enter-btn {
+  margin-top: 6px;
+  width: 100%;
+  text-align: center;
+  font-size: 17px;
+  padding: 10px 18px;
+}
+
+.hub-enter-btn.teal-cta {
+  background: #177187;
+}
+.hub-poster-card.song-poster:hover .teal-cta {
+  background: #2093b0;
+}
+
 /* ==================== SCREEN 1: GUITAR HERO III POSTER HOME ==================== */
 #screen-home {
   align-items: center;
@@ -2127,6 +2298,7 @@ body.sp-active .hud-lyrics .lyr-active {
 .hidden { display: none !important; }
 
 @media (max-width: 960px) {
+  .hub-posters-grid { grid-template-columns: 1fr; }
   .gh-home-layout { grid-template-columns: 1fr; gap: 22px; }
   .library-container { grid-template-columns: 1fr; overflow-y: auto; }
 }
@@ -2160,6 +2332,10 @@ body.sp-active .hud-lyrics .lyr-active {
     <symbol id="ico-amp" viewBox="0 0 24 24">
       <path d="M3 5h18v14H3V5zm2 2v10h14V7H5zm3 3a2 2 0 110 4 2 2 0 010-4zm4 0a2 2 0 110 4 2 2 0 010-4zm4 0a2 2 0 110 4 2 2 0 010-4z" fill="currentColor"/>
     </symbol>
+    <!-- Vintage Shure-55 Chrome Stage Microphone -->
+    <symbol id="ico-mic" viewBox="0 0 24 24">
+      <path d="M12 2c-2.8 0-5 2-5 4.6v4.8C7 14 9.2 16 12 16s5-2 5-4.6V6.6C17 4 14.8 2 12 2zm-3 3.5h6v1.2H9V5.5zm0 2.5h6v1.2H9V8zm0 2.5h6v1.2H9v-1.2zM5 11h1.5c0 3 2.5 5.5 5.5 5.5s5.5-2.5 5.5-5.5H19c0 3.5-2.6 6.4-6 6.9V21h3v1.8H8V21h3v-3.1C7.6 17.4 5 14.5 5 11z" fill="currentColor"/>
+    </symbol>
     <!-- Flame Icon -->
     <symbol id="ico-flame" viewBox="0 0 24 24">
       <path d="M13.5 2s.7 3.2-1.8 5.6c-2.2 2.1-2.6 4.5-1.4 6.4-.8-.6-1.5-1.7-1.4-3.3C6.2 12.6 5 15.3 5 17.5 5 20.6 7.8 23 12 23s7-2.7 7-6.5c0-4.2-3.2-7.3-3.2-7.3s.1 2.2-1.4 3.1C15.5 9.1 15.8 5 13.5 2z" fill="currentColor"/>
@@ -2189,6 +2365,11 @@ body.sp-active .hud-lyrics .lyr-active {
     </div>
 
     <div class="top-bar-actions">
+      <button id="btn-stage-hub" class="amp-btn" title="Switch between Guitar and Singing">STAGE HUB</button>
+      <a href="song.html" class="amp-btn vocal-jump-btn" title="Switch to Legends of Song (SingStar / UltraStar)">
+        <svg class="ico"><use href="#ico-mic"/></svg>
+        <span>LEGENDS OF SONG</span>
+      </a>
       <button id="btn-control-mode-pill" class="amp-switch-btn" title="Toggle between Guitar Strum and Auto-Strum">
         <span class="led-dot" id="mode-led"></span>
         <span>PICK MODE: <strong id="lbl-control-mode">STRUM</strong></span>
@@ -2209,8 +2390,66 @@ body.sp-active .hud-lyrics .lyr-active {
     </div>
   </header>
 
+  <!-- ==================== SCREEN 0: Y2K GRUNGE DUAL-GAME ARCADE HUB ==================== -->
+  <section id="screen-hub" class="screen active">
+    <div class="y2k-hub-wrap">
+      <div class="hub-zine-kicker">BACKSTAGE DOUBLE-BILL // SELECT YOUR INSTRUMENT</div>
+      <div class="hub-posters-grid">
+        <!-- Poster 1: Legends of Fret (Guitar Hero) -->
+        <div class="hub-poster-card fret-poster" id="btn-hub-fret" role="button" tabindex="0">
+          <div class="rivet tl"></div><div class="rivet tr"></div>
+          <div class="rivet bl"></div><div class="rivet br"></div>
+          <div class="poster-tape-tag">STAGE A // 5-FRET SHRED</div>
+          <svg class="hub-emblem-svg" viewBox="0 0 260 110" aria-hidden="true">
+            <polygon points="10,22 92,44 74,56 26,48 86,68 72,80 38,76 94,90 118,74 110,40" fill="#8f1111" stroke="#000" stroke-width="3.5"/>
+            <polygon points="250,22 168,44 186,56 234,48 174,68 188,80 222,76 166,90 142,74 150,40" fill="#8f1111" stroke="#000" stroke-width="3.5"/>
+            <polygon points="130,8 160,28 152,88 130,104 108,88 100,28" fill="#181312" stroke="#d8ab4e" stroke-width="3.5"/>
+            <polygon points="135,18 117,56 131,56 123,92 146,50 131,50" fill="#d8ab4e"/>
+          </svg>
+          <h2 class="hub-poster-title">LEGENDS <span>OF</span> FRET</h2>
+          <p class="hub-poster-desc">GUITAR HERO &amp; CLONE HERO PORT • 89,000+ STREAMED CHARTS • REMAPPABLE KEYS &amp; USB GUITARS</p>
+          <div class="fret-neck-bar hub-mini-neck">
+            <span class="neck-peg green">A</span>
+            <span class="neck-peg red">S</span>
+            <span class="neck-peg yellow">D</span>
+            <span class="neck-peg blue">F</span>
+            <span class="neck-peg orange">G</span>
+          </div>
+          <span class="gh-stamp-btn hub-enter-btn">ENTER GUITAR STAGE</span>
+        </div>
+
+        <!-- Poster 2: Legends of Song (SingStar / UltraStar) -->
+        <a href="song.html" class="hub-poster-card song-poster" id="btn-hub-song">
+          <div class="rivet tl"></div><div class="rivet tr"></div>
+          <div class="rivet bl"></div><div class="rivet br"></div>
+          <div class="poster-tape-tag teal">STAGE B // LIVE MIC KARAOKE</div>
+          <svg class="hub-emblem-svg" viewBox="0 0 260 110" aria-hidden="true">
+            <polygon points="15,34 95,48 80,62 34,58 92,74 78,86 108,82 104,42" fill="#16697a" stroke="#000" stroke-width="3.5"/>
+            <polygon points="245,34 165,48 180,62 226,58 168,74 182,86 152,82 156,42" fill="#16697a" stroke="#000" stroke-width="3.5"/>
+            <rect x="112" y="14" width="36" height="54" rx="18" fill="#d8dee3" stroke="#000" stroke-width="3.5"/>
+            <line x1="116" y1="28" x2="144" y2="28" stroke="#111" stroke-width="3"/>
+            <line x1="115" y1="38" x2="145" y2="38" stroke="#111" stroke-width="3"/>
+            <line x1="116" y1="48" x2="144" y2="48" stroke="#111" stroke-width="3"/>
+            <path d="M102,46 A28,28 0 0,0 158,46" fill="none" stroke="#d8ab4e" stroke-width="4"/>
+            <line x1="130" y1="74" x2="130" y2="98" stroke="#d8ab4e" stroke-width="5"/>
+            <line x1="112" y1="98" x2="148" y2="98" stroke="#d8ab4e" stroke-width="4"/>
+          </svg>
+          <h2 class="hub-poster-title song-title-accent">LEGENDS <span>OF</span> SONG</h2>
+          <p class="hub-poster-desc">SINGSTAR &amp; ULTRASTAR VOCAL PORT • LIVE MIC PITCH TRACKING • ENCORE VOCAL STEMS + OPEN ULTRASTAR VAULT</p>
+          <div class="hub-pitch-bars">
+            <span class="pbar p1"></span>
+            <span class="pbar p2 gold"></span>
+            <span class="pbar p3"></span>
+            <span class="pbar p4"></span>
+          </div>
+          <span class="gh-stamp-btn hub-enter-btn teal-cta">ENTER VOCAL STAGE</span>
+        </a>
+      </div>
+    </div>
+  </section>
+
   <!-- ==================== SCREEN 1: MAIN MENU (GH3 POSTER VIBE) ==================== -->
-  <main id="screen-home" class="screen active">
+  <main id="screen-home" class="screen">
     <div class="gh-home-layout">
       <!-- Left: Giant Guitar Hero Crest & Winged Emblem -->
       <div class="gh-poster-emblem">
@@ -2288,6 +2527,15 @@ body.sp-active .hud-lyrics .lyr-active {
         <!-- Search & Filter Rack -->
         <div id="panel-online-controls" class="search-panel">
           <form id="search-form" class="search-bar-row">
+            <select id="filter-field" class="gh-select" title="Choose which field to search (Selectable)">
+              <option value="any" selected>ALL FIELDS</option>
+              <option value="artist">ARTIST</option>
+              <option value="artist_exact">ARTIST (EXACT)</option>
+              <option value="name">SONG TITLE</option>
+              <option value="album">ALBUM</option>
+              <option value="charter">CHARTER</option>
+            </select>
+
             <div class="search-input-wrap">
               <input
                 type="text"
@@ -2319,16 +2567,16 @@ body.sp-active .hud-lyrics .lyr-active {
 
           <div class="quick-chips-row">
             <span class="chip-label">BANDS / SETS:</span>
-            <button type="button" class="preset-chip active" data-query="">ALL</button>
-            <button type="button" class="preset-chip" data-query="Guitar Hero">GH CLASSICS</button>
-            <button type="button" class="preset-chip" data-query="Through the Fire and Flames">DRAGONFORCE</button>
-            <button type="button" class="preset-chip" data-query="Cliffs of Dover">ERIC JOHNSON</button>
-            <button type="button" class="preset-chip" data-query="Metallica">METALLICA</button>
-            <button type="button" class="preset-chip" data-query="Megadeth">MEGADETH</button>
-            <button type="button" class="preset-chip" data-query="Iron Maiden">IRON MAIDEN</button>
-            <button type="button" class="preset-chip" data-query="Muse">MUSE</button>
-            <button type="button" class="preset-chip" data-query="Black Sabbath">SABBATH</button>
-            <button type="button" class="preset-chip" data-query="Buckethead">BUCKETHEAD</button>
+            <button type="button" class="preset-chip active" data-query="" data-field="any">ALL</button>
+            <button type="button" class="preset-chip" data-query="Guitar Hero" data-field="any">GH CLASSICS</button>
+            <button type="button" class="preset-chip" data-query="Through the Fire and Flames" data-field="name">DRAGONFORCE</button>
+            <button type="button" class="preset-chip" data-query="Cliffs of Dover" data-field="name">ERIC JOHNSON</button>
+            <button type="button" class="preset-chip" data-query="Metallica" data-field="artist_exact">METALLICA</button>
+            <button type="button" class="preset-chip" data-query="Megadeth" data-field="artist_exact">MEGADETH</button>
+            <button type="button" class="preset-chip" data-query="Iron Maiden" data-field="artist_exact">IRON MAIDEN</button>
+            <button type="button" class="preset-chip" data-query="Muse" data-field="artist_exact">MUSE</button>
+            <button type="button" class="preset-chip" data-query="Black Sabbath" data-field="artist_exact">SABBATH</button>
+            <button type="button" class="preset-chip" data-query="Buckethead" data-field="artist_exact">BUCKETHEAD</button>
           </div>
         </div>
 
@@ -2862,6 +3110,7 @@ body.sp-active .hud-lyrics .lyr-active {
   let spSfxGain = null;
   let uiSfxGain = null;
   let playerStemGain = null;
+  let vocalGuideGain = null;
   let backingStemGain = null;
 
   let whiteNoiseBuf = null;
@@ -2873,6 +3122,7 @@ body.sp-active .hud-lyrics .lyr-active {
   let missSfxVolume = 0.65;
   let spSfxVolume = 0.35;  // Quieter default so Star Power never overpowers the song!
   let uiSfxVolume = 0.60;
+  let vocalGuideVolume = 0.35;
   let muteTrackOnMiss = true;
 
   let decodedStems = [];
@@ -2905,6 +3155,10 @@ body.sp-active .hud-lyrics .lyr-active {
       playerStemGain = ctx.createGain();
       playerStemGain.gain.value = 1.0;
       playerStemGain.connect(masterGain);
+
+      vocalGuideGain = ctx.createGain();
+      vocalGuideGain.gain.value = 1.0;
+      vocalGuideGain.connect(masterGain);
 
       backingStemGain = ctx.createGain();
       backingStemGain.gain.value = 1.0;
@@ -3176,13 +3430,19 @@ body.sp-active .hud-lyrics .lyr-active {
     const matchesPlayer = (stem) =>
       stem === instrument || (instrument === 'guitarcoop' && stem === 'guitar');
 
-    const hasPlayerTrack = decodedStems.some((s) => s.isAudible && matchesPlayer(s.stem));
+    const isVocalsMode = instrument === 'vocals';
+    const hasVocalStem = decodedStems.some((s) => s.isAudible && s.stem === 'vocals') &&
+      decodedStems.some((s) => s.isAudible && s.stem !== 'vocals' && s.stem !== 'crowd');
+
+    const hasPlayerTrack = !isVocalsMode && decodedStems.some((s) => s.isAudible && matchesPlayer(s.stem));
     const hasAudibleBacking = decodedStems.some((s) => s.isAudible && !matchesPlayer(s.stem) && s.stem !== 'crowd');
-    hasDedicatedPlayerStem = hasPlayerTrack && hasAudibleBacking;
+    hasDedicatedPlayerStem = isVocalsMode ? hasVocalStem : (hasPlayerTrack && hasAudibleBacking);
 
     playerStemGain.gain.cancelScheduledValues(ctx.currentTime);
+    vocalGuideGain.gain.cancelScheduledValues(ctx.currentTime);
     backingStemGain.gain.cancelScheduledValues(ctx.currentTime);
     playerStemGain.gain.setValueAtTime(1.0, ctx.currentTime);
+    vocalGuideGain.gain.setValueAtTime(isVocalsMode && hasVocalStem ? vocalGuideVolume : 1.0, ctx.currentTime);
     backingStemGain.gain.setValueAtTime(1.0, ctx.currentTime);
 
     const now = ctx.currentTime;
@@ -3193,8 +3453,9 @@ body.sp-active .hud-lyrics .lyr-active {
       src.buffer = item.buffer;
       src.playbackRate.value = playbackRate;
 
-      const isPlayerStem = hasDedicatedPlayerStem && matchesPlayer(item.stem);
-      src.connect(isPlayerStem ? playerStemGain : backingStemGain);
+      const isVocalGuide = isVocalsMode && hasVocalStem && item.stem === 'vocals';
+      const isPlayerStem = !isVocalsMode && hasDedicatedPlayerStem && matchesPlayer(item.stem);
+      src.connect(isVocalGuide ? vocalGuideGain : (isPlayerStem ? playerStemGain : backingStemGain));
 
       let started = false;
       if (fromSongTime < 0) {
@@ -3979,8 +4240,34 @@ body.sp-active .hud-lyrics .lyr-active {
 [Events]
 {
   0 = E "section Riff Intro"
+  0 = E "phrase_start"
+  0 = E "lyric Step"
+  192 = E "lyric on"
+  384 = E "lyric stage"
+  576 = E "lyric turn"
+  768 = E "lyric up"
+  960 = E "lyric the"
+  1152 = E "lyric gain"
+  1440 = E "phrase_end"
   ${4 * 4 * res} = E "section Driving Verse"
+  ${4 * 4 * res} = E "phrase_start"
+  ${4 * 4 * res} = E "lyric Burn-"
+  ${4 * 4 * res + 192} = E "lyric ing"
+  ${4 * 4 * res + 384} = E "lyric down"
+  ${4 * 4 * res + 576} = E "lyric the"
+  ${4 * 4 * res + 768} = E "lyric mid-"
+  ${4 * 4 * res + 960} = E "lyric night"
+  ${4 * 4 * res + 1152} = E "lyric lane"
+  ${4 * 4 * res + 1440} = E "phrase_end"
   ${8 * 4 * res} = E "section Power Chorus"
+  ${8 * 4 * res} = E "phrase_start"
+  ${8 * 4 * res} = E "lyric Scream"
+  ${8 * 4 * res + 288} = E "lyric it"
+  ${8 * 4 * res + 576} = E "lyric loud"
+  ${8 * 4 * res + 864} = E "lyric into"
+  ${8 * 4 * res + 1152} = E "lyric the"
+  ${8 * 4 * res + 1344} = E "lyric night"
+  ${8 * 4 * res + 1728} = E "phrase_end"
   ${soloStartTick} = E "section Shred Guitar Solo"
   ${soloEndTick} = E "section Finale Outro"
 }
@@ -4067,6 +4354,13 @@ ${easyLines.join('\n')}
     if (uiSfxGain && ctx) uiSfxGain.gain.setValueAtTime(uiSfxVolume, ctx.currentTime);
   }
 
+  function setVocalGuideVolume(val01) {
+    vocalGuideVolume = Math.max(0, Math.min(1, val01));
+    if (vocalGuideGain && ctx && activeInstrument === 'vocals' && hasDedicatedPlayerStem) {
+      vocalGuideGain.gain.setTargetAtTime(vocalGuideVolume, ctx.currentTime, 0.02);
+    }
+  }
+
   function setMuteOnMiss(enabled) {
     muteTrackOnMiss = Boolean(enabled);
   }
@@ -4088,10 +4382,12 @@ ${easyLines.join('\n')}
     hasIsolatedStems,
     setPlayerTrackMuted,
     setWhammyModulation,
+    getContext: () => ctx,
     setMasterVolume,
     setMissSfxVolume,
     setSpSfxVolume,
     setUiSfxVolume,
+    setVocalGuideVolume,
     setSfxVolume: setMissSfxVolume,
     setMuteOnMiss,
     playMissClack,
@@ -4735,6 +5031,7 @@ ${easyLines.join('\n')}
     return {
       metadata,
       tracks,
+      vocals: synthesizeFallbackVocalsFromLyrics(lyrics, tracks.guitar),
       beatLines,
       sections: practiceSections,
       lyrics,
@@ -4929,6 +5226,7 @@ ${easyLines.join('\n')}
     const tempoMap = buildTempoMap(resolution, bpmEvents, []);
     const practiceSections = [];
     const lyrics = [];
+    let vocalTracks = null;
     const tracks = {};
     let maxTick = 0;
 
@@ -4963,33 +5261,56 @@ ${easyLines.join('\n')}
       }
 
       if (trk.name === 'PART VOCALS') {
-        // Pair MIDI phrase markers (pitch 105 / 106) with exact syllable timestamps!
+        // Pair MIDI phrase markers (pitch 105 / 106), Star/Golden phrases (116),
+        // pitched vocal melody tubes (pitches 36..84), and syllable lyric meta events!
         const phraseSpans = [];
-        const openPhrase = new Map();
+        const goldenSpans = [];
+        const vocalNoteSpans = [];
+        const openByPitch = new Map();
         const lyricMeta = [];
 
         for (const ev of trk.events) {
-          if (ev.kind === 'on' && (ev.pitch === 105 || ev.pitch === 106)) {
-            if (!openPhrase.has(ev.pitch)) openPhrase.set(ev.pitch, ev.tick);
-          } else if (ev.kind === 'off' && (ev.pitch === 105 || ev.pitch === 106)) {
-            if (openPhrase.has(ev.pitch)) {
-              const st = openPhrase.get(ev.pitch);
-              openPhrase.delete(ev.pitch);
-              phraseSpans.push({
-                startSec: tempoMap.tickToSec(st) + totalOffsetSec,
-                endSec: tempoMap.tickToSec(Math.max(st, ev.tick)) + totalOffsetSec
-              });
+          if (ev.tick > maxTick) maxTick = ev.tick;
+          if (ev.kind === 'on') {
+            if (!openByPitch.has(ev.pitch)) openByPitch.set(ev.pitch, ev.tick);
+          } else if (ev.kind === 'off') {
+            if (openByPitch.has(ev.pitch)) {
+              const st = openByPitch.get(ev.pitch);
+              openByPitch.delete(ev.pitch);
+              const en = Math.max(st, ev.tick);
+              if (ev.pitch === 105 || ev.pitch === 106) {
+                phraseSpans.push({
+                  startTick: st,
+                  endTick: en,
+                  startSec: tempoMap.tickToSec(st) + totalOffsetSec,
+                  endSec: tempoMap.tickToSec(en) + totalOffsetSec
+                });
+              } else if (ev.pitch === 116) {
+                goldenSpans.push({ startTick: st, endTick: en });
+              } else if (ev.pitch >= 36 && ev.pitch <= 84) {
+                vocalNoteSpans.push({
+                  pitch: ev.pitch,
+                  startTick: st,
+                  endTick: en,
+                  startTime: tempoMap.tickToSec(st) + totalOffsetSec,
+                  endTime: tempoMap.tickToSec(en) + totalOffsetSec
+                });
+              }
             }
           } else if (ev.kind === 'text' && !ev.text.startsWith('[')) {
             lyricMeta.push({
+              tick: ev.tick,
               time: tempoMap.tickToSec(ev.tick) + totalOffsetSec,
               raw: ev.text
             });
           }
         }
 
+        phraseSpans.sort((a, b) => a.startSec - b.startSec);
+        vocalNoteSpans.sort((a, b) => a.startTick - b.startTick);
+        lyricMeta.sort((a, b) => a.tick - b.tick);
+
         if (phraseSpans.length > 0) {
-          phraseSpans.sort((a, b) => a.startSec - b.startSec);
           for (const sp of phraseSpans) {
             const matching = lyricMeta.filter((m) => m.time >= sp.startSec - 0.04 && m.time <= sp.endSec + 0.04);
             const built = buildLyricPhraseObject(matching, sp.startSec, sp.endSec);
@@ -5009,6 +5330,11 @@ ${easyLines.join('\n')}
             const built = buildLyricPhraseObject(bucket, bucket[0].time, null);
             if (built) lyrics.push(built);
           }
+        }
+
+        // Build playable SingStar / UltraStar pitched vocal notes if pitches 36..84 exist!
+        if (vocalNoteSpans.length > 0) {
+          vocalTracks = buildPlayableVocalsFromMidi(vocalNoteSpans, lyricMeta, phraseSpans, goldenSpans);
         }
         continue;
       }
@@ -5149,10 +5475,277 @@ ${easyLines.join('\n')}
         offsetSec: 0
       },
       tracks,
+      vocals: vocalTracks,
       beatLines,
       sections: practiceSections,
       lyrics,
       availableTracks: summarizeAvailableTracks(tracks)
+    };
+  }
+
+  /**
+   * Pair MIDI vocal note tubes (36..84) with lyric syllables, talkie markers (#/^),
+   * melisma slides (+), golden phrases (116), and SingStar/RockBand phrase buckets (105/106)
+   */
+  function buildPlayableVocalsFromMidi(vocalNoteSpans, lyricMeta, phraseSpans, goldenSpans) {
+    const notes = [];
+    let metaCursor = 0;
+    let prevJoined = false;
+
+    const isGoldenTick = (tick) => {
+      for (const g of goldenSpans) {
+        if (tick >= g.startTick && tick < g.endTick) return true;
+      }
+      return false;
+    };
+
+    for (let i = 0; i < vocalNoteSpans.length; i++) {
+      const vn = vocalNoteSpans[i];
+      // Find closest lyric event around vn.startTick
+      let rawLyric = '';
+      while (metaCursor < lyricMeta.length && lyricMeta[metaCursor].tick < vn.startTick - 12) {
+        metaCursor++;
+      }
+      if (metaCursor < lyricMeta.length && Math.abs(lyricMeta[metaCursor].tick - vn.startTick) <= 24) {
+        rawLyric = lyricMeta[metaCursor].raw.trim();
+        metaCursor++;
+      }
+
+      const isSlide = rawLyric === '+';
+      const isTalkie = /[# ^]$/.test(rawLyric) || rawLyric.includes('#') || rawLyric.includes('^');
+      let clean = rawLyric.replace(/[+#^%$§]/g, '').replace(/=/g, '-').trim();
+      const joinsNext = clean.endsWith('-') && clean.length > 1;
+      if (joinsNext) clean = clean.slice(0, -1);
+
+      const spaceBefore = notes.length > 0 && !prevJoined && !isSlide;
+      if (!isSlide) prevJoined = joinsNext;
+
+      notes.push({
+        id: i,
+        startTime: vn.startTime,
+        endTime: Math.max(vn.startTime + 0.05, vn.endTime),
+        duration: Math.max(0.05, vn.endTime - vn.startTime),
+        pitch: vn.pitch,
+        lyric: isSlide ? '' : clean,
+        spaceBefore,
+        isSlide,
+        isTalkie,
+        isGolden: isGoldenTick(vn.startTick),
+        phraseIdx: 0
+      });
+    }
+
+    // Assign notes into vocal scoring phrases
+    const phrases = [];
+    if (phraseSpans.length > 0) {
+      for (const sp of phraseSpans) {
+        const pNotes = notes.filter((n) => n.startTime >= sp.startSec - 0.05 && n.startTime < sp.endSec + 0.05);
+        if (pNotes.length > 0) {
+          const pIdx = phrases.length;
+          let sumPitch = 0;
+          let pitchedCount = 0;
+          for (const n of pNotes) {
+            n.phraseIdx = pIdx;
+            if (!n.isTalkie) { sumPitch += n.pitch; pitchedCount++; }
+          }
+          phrases.push({
+            id: pIdx,
+            startTime: Math.min(sp.startSec, pNotes[0].startTime),
+            endTime: Math.max(sp.endSec, pNotes[pNotes.length - 1].endTime),
+            noteIds: pNotes.map((n) => n.id),
+            centerPitch: pitchedCount > 0 ? Math.round(sumPitch / pitchedCount) : 60
+          });
+        }
+      }
+    }
+
+    if (phrases.length === 0 && notes.length > 0) {
+      // Group automatically by pauses > 1.5s or every 10 notes
+      let bucket = [];
+      const flush = () => {
+        if (!bucket.length) return;
+        const pIdx = phrases.length;
+        let sumP = 0, cntP = 0;
+        for (const n of bucket) {
+          n.phraseIdx = pIdx;
+          if (!n.isTalkie) { sumP += n.pitch; cntP++; }
+        }
+        phrases.push({
+          id: pIdx,
+          startTime: bucket[0].startTime,
+          endTime: bucket[bucket.length - 1].endTime,
+          noteIds: bucket.map((n) => n.id),
+          centerPitch: cntP > 0 ? Math.round(sumP / cntP) : 60
+        });
+        bucket = [];
+      };
+      for (const n of notes) {
+        if (bucket.length > 0 && (n.startTime - bucket[bucket.length - 1].endTime > 1.4 || bucket.length >= 12)) {
+          flush();
+        }
+        bucket.push(n);
+      }
+      flush();
+    }
+
+    let minPitch = 84;
+    let maxPitch = 36;
+    for (const n of notes) {
+      if (!n.isTalkie) {
+        if (n.pitch < minPitch) minPitch = n.pitch;
+        if (n.pitch > maxPitch) maxPitch = n.pitch;
+      }
+    }
+    if (minPitch > maxPitch) { minPitch = 48; maxPitch = 72; }
+
+    return { notes, phrases, minPitch, maxPitch };
+  }
+
+  /**
+   * Native UltraStar Deluxe (.txt) Karaoke File Parser!
+   * Supports #TITLE, #ARTIST, #BPM, #GAP, ':' normal, '*' golden, 'F'/'R' rap/freestyle, '-' phrase break
+   */
+  function parseUltraStarTxt(text) {
+    const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/);
+    const headers = {};
+    const rawEvents = [];
+
+    for (const rawLine of lines) {
+      const line = rawLine.trim();
+      if (!line) continue;
+      if (line.startsWith('#')) {
+        const colon = line.indexOf(':');
+        if (colon > 1) {
+          const k = line.slice(1, colon).trim().toUpperCase();
+          const v = line.slice(colon + 1).trim();
+          headers[k] = v;
+        }
+        continue;
+      }
+      if (line === 'E') break;
+
+      const type = line[0];
+      if (type === '-' || type === ':' || type === '*' || type === 'F' || type === 'R' || type === 'G') {
+        const rest = rawLine.replace(/^\s*[-:*FRG]\s/, '');
+        if (type === '-') {
+          const parts = rest.trim().split(/\s+/);
+          rawEvents.push({ kind: 'break', beat: parseInt(parts[0], 10) || 0 });
+        } else {
+          const m = rawLine.match(/^\s*([:*FRG])\s+(-?\d+)\s+(\d+)\s+(-?\d+)\s?(.*)$/);
+          if (m) {
+            rawEvents.push({
+              kind: 'note',
+              noteType: m[1],
+              beat: parseInt(m[2], 10),
+              len: Math.max(1, parseInt(m[3], 10)),
+              pitch: parseInt(m[4], 10),
+              text: m[5] || ''
+            });
+          }
+        }
+      }
+    }
+
+    const bpm = parseFloat((headers.BPM || '120').replace(',', '.')) || 120;
+    const gapSec = (parseFloat((headers.GAP || '0').replace(',', '.')) || 0) / 1000;
+    // UltraStar beat unit is 1/4th of a quarter-note! => beatDuration = 60 / (bpm * 4) = 15 / bpm
+    const beatToSec = (b) => gapSec + (b * 15) / bpm;
+
+    const notes = [];
+    const phrases = [];
+    const lyrics = [];
+    let curBucket = [];
+
+    const flushPhrase = () => {
+      if (!curBucket.length) return;
+      const pIdx = phrases.length;
+      let sumP = 0, cntP = 0;
+      const lyrTokens = [];
+      let plain = '';
+
+      for (const n of curBucket) {
+        n.phraseIdx = pIdx;
+        if (!n.isTalkie) { sumP += n.pitch; cntP++; }
+        if (n.lyric) {
+          lyrTokens.push({ time: n.startTime, text: n.lyric, spaceBefore: n.spaceBefore });
+          plain += (n.spaceBefore ? ' ' : '') + n.lyric;
+        }
+      }
+
+      const startT = curBucket[0].startTime;
+      const endT = curBucket[curBucket.length - 1].endTime;
+      phrases.push({
+        id: pIdx,
+        startTime: startT,
+        endTime: endT,
+        noteIds: curBucket.map((n) => n.id),
+        centerPitch: cntP > 0 ? Math.round(sumP / cntP) : 60
+      });
+      if (lyrTokens.length) {
+        lyrics.push({ time: startT, endTime: endT, text: plain, tokens: lyrTokens });
+      }
+      curBucket = [];
+    };
+
+    for (const ev of rawEvents) {
+      if (ev.kind === 'break') {
+        flushPhrase();
+        continue;
+      }
+      // UltraStar pitch 0 corresponds to C4 (MIDI 60)
+      let midiPitch = ev.pitch + 60;
+      while (midiPitch < 36) midiPitch += 12;
+      while (midiPitch > 84) midiPitch -= 12;
+
+      const rawTxt = ev.text;
+      const hasLeadingSpace = rawTxt.startsWith(' ') || curBucket.length === 0;
+      const cleanTxt = rawTxt.trim();
+      const isSlide = cleanTxt === '~' || cleanTxt === '+';
+
+      const noteObj = {
+        id: notes.length,
+        startTime: beatToSec(ev.beat),
+        endTime: beatToSec(ev.beat + ev.len),
+        duration: Math.max(0.05, (ev.len * 15) / bpm),
+        pitch: midiPitch,
+        lyric: isSlide ? '' : cleanTxt,
+        spaceBefore: curBucket.length > 0 && hasLeadingSpace && !isSlide,
+        isSlide,
+        isTalkie: ev.noteType === 'F' || ev.noteType === 'R',
+        isGolden: ev.noteType === '*' || ev.noteType === 'G',
+        phraseIdx: 0
+      };
+      notes.push(noteObj);
+      curBucket.push(noteObj);
+    }
+    flushPhrase();
+
+    let minPitch = 84, maxPitch = 36;
+    for (const n of notes) {
+      if (!n.isTalkie) {
+        if (n.pitch < minPitch) minPitch = n.pitch;
+        if (n.pitch > maxPitch) maxPitch = n.pitch;
+      }
+    }
+    if (minPitch > maxPitch) { minPitch = 48; maxPitch = 72; }
+
+    return {
+      metadata: {
+        name: headers.TITLE || 'UltraStar Track',
+        artist: headers.ARTIST || 'Unknown Artist',
+        charter: headers.CREATOR || 'UltraStar',
+        album: headers.EDITION || 'UltraStar Karaoke',
+        year: headers.YEAR || '—',
+        genre: headers.GENRE || 'Karaoke',
+        resolution: 192,
+        offsetSec: 0
+      },
+      tracks: {},
+      vocals: { notes, phrases, minPitch, maxPitch },
+      beatLines: [],
+      sections: [],
+      lyrics,
+      availableTracks: []
     };
   }
 
@@ -5184,10 +5777,80 @@ ${easyLines.join('\n')}
     return out;
   }
 
+  /**
+   * Synthesize pitched vocal track from .chart lyrics + guitar contours when a song only has .chart lyrics
+   */
+  function synthesizeFallbackVocalsFromLyrics(lyrics, guitarTrack) {
+    if (!lyrics || !lyrics.length) return null;
+    const gNotes = guitarTrack?.expert?.notes || guitarTrack?.hard?.notes || [];
+    const scale = [60, 62, 64, 65, 67, 69, 71, 72];
+    const vNotes = [];
+    const phrases = [];
+
+    lyrics.forEach((ph, pIdx) => {
+      const toks = ph.tokens || [];
+      if (!toks.length) return;
+      const pNoteIds = [];
+      let sumP = 0;
+
+      for (let i = 0; i < toks.length; i++) {
+        const tok = toks[i];
+        const nextTime = i + 1 < toks.length ? toks[i + 1].time : ph.endTime;
+        const dur = Math.max(0.12, Math.min(1.6, (nextTime - tok.time) * 0.88));
+
+        // Anchor melody contour to nearest guitar note lane if present
+        let laneHint = (pIdx * 2 + i) % scale.length;
+        if (gNotes.length) {
+          let lo = 0, hi = gNotes.length - 1;
+          while (lo <= hi) {
+            const mid = (lo + hi) >> 1;
+            if (gNotes[mid].time <= tok.time) lo = mid + 1;
+            else hi = mid - 1;
+          }
+          const near = gNotes[Math.max(0, hi)];
+          if (near && !near.isOpen) laneHint = near.lanes[0] + (pIdx % 3);
+        }
+        const pitch = scale[laneHint % scale.length];
+        sumP += pitch;
+
+        const id = vNotes.length;
+        vNotes.push({
+          id,
+          startTime: tok.time,
+          endTime: tok.time + dur,
+          duration: dur,
+          pitch,
+          lyric: tok.text,
+          spaceBefore: tok.spaceBefore,
+          isSlide: false,
+          isTalkie: false,
+          isGolden: pIdx % 4 === 3,
+          phraseIdx: pIdx
+        });
+        pNoteIds.push(id);
+      }
+
+      if (pNoteIds.length) {
+        phrases.push({
+          id: phrases.length,
+          startTime: vNotes[pNoteIds[0]].startTime,
+          endTime: vNotes[pNoteIds[pNoteIds.length - 1]].endTime,
+          noteIds: pNoteIds,
+          centerPitch: Math.round(sumP / pNoteIds.length)
+        });
+      }
+    });
+
+    if (!vNotes.length) return null;
+    return { notes: vNotes, phrases, minPitch: 58, maxPitch: 74, isEstimated: true };
+  }
+
   window.ChartParser = {
     parseChartAuto,
     parseDotChartText,
     parseMidiBytes,
+    parseUltraStarTxt,
+    synthesizeFallbackVocalsFromLyrics,
     INSTRUMENT_LABELS,
     DIFFICULTY_LABELS
   };
@@ -5272,28 +5935,132 @@ ${easyLines.join('\n')}
   }
 
   /**
-   * Search Chorus Encore online Clone Hero database
+   * Search Chorus Encore online Clone Hero / Rock Band database
+   * Supports selectable searchField ('any'|'artist'|'artist_exact'|'name'|'album'|'charter')
+   * and vocalsOnly=true using /search/advanced (10,600+ real pitched SingStar/RB vocal charts!)
    */
-  async function searchOnlineSongs({ query = '', page = 1, instrument = 'guitar', difficulty = '' } = {}) {
-    const body = {
-      search: query.trim(),
-      page: Math.max(1, Number(page) || 1)
-    };
-    if (instrument) body.instrument = instrument;
-    if (difficulty) body.difficulty = difficulty;
+  async function searchOnlineSongs({
+    query = '',
+    searchField = 'any',
+    page = 1,
+    instrument = 'guitar',
+    difficulty = '',
+    vocalsOnly = false
+  } = {}) {
+    const cleanQ = query.trim();
+    const safePage = Math.max(1, Number(page) || 1);
 
-    const resp = await fetch(`${ENCORE_API}/search`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body)
-    });
+    let rawList = [];
+    let foundCount = 0;
 
-    if (!resp.ok) {
-      throw new Error(`Chorus Encore search returned HTTP ${resp.status}`);
+    // Field-scoped advanced search (e.g. Artist Only, Exact Artist, Song Title, Album, Charter)
+    if (cleanQ && searchField && searchField !== 'any') {
+      const advBody = { page: safePage };
+      if (vocalsOnly) {
+        advBody.hasVocals = true;
+      } else {
+        if (instrument) advBody.instrument = instrument;
+        if (difficulty) advBody.difficulty = difficulty;
+      }
+
+      const isExact = searchField === 'artist_exact';
+      const targetKey = isExact ? 'artist' : searchField; // 'artist' | 'name' | 'album' | 'charter'
+      advBody[targetKey] = { value: cleanQ, exact: isExact, exclude: false };
+
+      const resp = await fetch(`${ENCORE_API}/search/advanced`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(advBody)
+      });
+      if (!resp.ok) throw new Error(`Chorus Encore advanced search HTTP ${resp.status}`);
+      const json = await resp.json();
+      rawList = Array.isArray(json.data) ? json.data : [];
+      foundCount = json.found || rawList.length;
+
+      // Sort exact artist name matches to the top when searching non-exact Artist
+      if (targetKey === 'artist' && !isExact) {
+        const lowerQ = cleanQ.toLowerCase();
+        rawList.sort((a, b) => {
+          const aEx = stripRichTags(a.artist).toLowerCase() === lowerQ ? 0 : 1;
+          const bEx = stripRichTags(b.artist).toLowerCase() === lowerQ ? 0 : 1;
+          return aEx - bEx;
+        });
+      }
+    } else if (vocalsOnly) {
+      if (!cleanQ) {
+        const resp = await fetch(`${ENCORE_API}/search/advanced`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ hasVocals: true, page: safePage })
+        });
+        if (!resp.ok) throw new Error(`Chorus Encore vocal search HTTP ${resp.status}`);
+        const json = await resp.json();
+        rawList = Array.isArray(json.data) ? json.data : [];
+        foundCount = json.found || rawList.length;
+      } else {
+        // Search across standard full-text + advanced name/artist with hasVocals:true in parallel!
+        const [rStd, rName, rArt] = await Promise.all([
+          fetch(`${ENCORE_API}/search`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ search: cleanQ, page: safePage })
+          }).then((r) => (r.ok ? r.json() : { data: [] })).catch(() => ({ data: [] })),
+          fetch(`${ENCORE_API}/search/advanced`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ name: { value: cleanQ, exact: false, exclude: false }, hasVocals: true, page: safePage })
+          }).then((r) => (r.ok ? r.json() : { data: [] })).catch(() => ({ data: [] })),
+          fetch(`${ENCORE_API}/search/advanced`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ artist: { value: cleanQ, exact: false, exclude: false }, hasVocals: true, page: safePage })
+          }).then((r) => (r.ok ? r.json() : { data: [] })).catch(() => ({ data: [] }))
+        ]);
+
+        const seen = new Set();
+        const merged = [];
+        const addIfVocal = (arr, strictPitched) => {
+          for (const item of arr || []) {
+            if (!item || !item.md5 || seen.has(item.md5)) continue;
+            const ok = strictPitched
+              ? Boolean(item.notesData?.hasVocals)
+              : Boolean(item.notesData?.hasVocals || item.notesData?.hasLyrics);
+            if (ok) {
+              seen.add(item.md5);
+              merged.push(item);
+            }
+          }
+        };
+        // Prioritize true MIDI pitched vocals first, then lyric charts!
+        addIfVocal(rStd.data, true);
+        addIfVocal(rName.data, true);
+        addIfVocal(rArt.data, true);
+        addIfVocal(rStd.data, false);
+        rawList = merged;
+        foundCount = Math.max(merged.length, (rName.found || 0) + (rArt.found || 0));
+      }
+    } else {
+      const body = {
+        search: cleanQ,
+        page: safePage
+      };
+      if (instrument) body.instrument = instrument;
+      if (difficulty) body.difficulty = difficulty;
+
+      const resp = await fetch(`${ENCORE_API}/search`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+      });
+
+      if (!resp.ok) {
+        throw new Error(`Chorus Encore search returned HTTP ${resp.status}`);
+      }
+
+      const json = await resp.json();
+      rawList = Array.isArray(json.data) ? json.data : [];
+      foundCount = json.found || rawList.length;
     }
-
-    const json = await resp.json();
-    const rawList = Array.isArray(json.data) ? json.data : [];
 
     const songs = rawList
       .filter((item) => item && item.md5)
@@ -5333,9 +6100,9 @@ ${easyLines.join('\n')}
       });
 
     return {
-      found: json.found || songs.length,
-      outOf: json.out_of || json.found || songs.length,
-      page: json.page || page,
+      found: foundCount || songs.length,
+      outOf: foundCount || songs.length,
+      page: safePage,
       songs
     };
   }
@@ -5804,6 +6571,9 @@ ${easyLines.join('\n')}
       if (ext === 'chart') {
         chartFile = f;
         chartFormat = 'chart';
+      } else if (ext === 'txt' && !chartFile) {
+        chartFile = f;
+        chartFormat = 'ultrastar';
       } else if ((ext === 'mid' || ext === 'midi') && !chartFile) {
         chartFile = f;
         chartFormat = 'mid';
@@ -5832,13 +6602,15 @@ ${easyLines.join('\n')}
     }
 
     const chartBytes = new Uint8Array(await chartFile.arrayBuffer());
-    const parsedChart = window.ChartParser.parseChartAuto(chartBytes, chartFormat, {
-      delayMs: Number(iniMeta.delay || 0),
-      hopoFrequency: Number(iniMeta.hopo_frequency || 0),
-      eighthNoteHopo: iniMeta.eighthnote_hopo === '1' || iniMeta.eighthnote_hopo === 'true',
-      sustainCutoffThreshold: Number(iniMeta.sustain_cutoff_threshold ?? -1),
-      chordSnapThreshold: Number(iniMeta.chord_snap_threshold || 0)
-    });
+    const parsedChart = chartFormat === 'ultrastar'
+      ? window.ChartParser.parseUltraStarTxt(new TextDecoder('utf-8').decode(chartBytes))
+      : window.ChartParser.parseChartAuto(chartBytes, chartFormat, {
+          delayMs: Number(iniMeta.delay || 0),
+          hopoFrequency: Number(iniMeta.hopo_frequency || 0),
+          eighthNoteHopo: iniMeta.eighthnote_hopo === '1' || iniMeta.eighthnote_hopo === 'true',
+          sustainCutoffThreshold: Number(iniMeta.sustain_cutoff_threshold ?? -1),
+          chordSnapThreshold: Number(iniMeta.chord_snap_threshold || 0)
+        });
 
     const cleanTitle = stripRichTags(iniMeta.name || parsedChart.metadata.name || chartFile.name);
     const cleanArtist = stripRichTags(iniMeta.artist || parsedChart.metadata.artist || 'Custom Artist');
@@ -5876,9 +6648,138 @@ ${easyLines.join('\n')}
     memoryCache.set(key, pkg);
   }
 
+  /* ==================== OFFICIAL OPEN ULTRASTAR GITHUB LIBRARY ==================== */
+
+  const ULTRASTAR_GH_DIR_API = 'https://api.github.com/repos/UltraStar-Deluxe/songs/contents/Creative%20Commons';
+  const ULTRASTAR_RAW_BASE = 'https://raw.githubusercontent.com/UltraStar-Deluxe/songs/master/Creative%20Commons';
+  let cachedUltraStarCatalog = null;
+
+  async function fetchUltraStarOpenSongs(query = '', searchField = 'any') {
+    if (!cachedUltraStarCatalog) {
+      const resp = await fetch(ULTRASTAR_GH_DIR_API, {
+        headers: { Accept: 'application/vnd.github+json' }
+      });
+      if (!resp.ok) {
+        throw new Error(`UltraStar GitHub catalog returned HTTP ${resp.status}`);
+      }
+      const items = await resp.json();
+      cachedUltraStarCatalog = (Array.isArray(items) ? items : [])
+        .filter((it) => it && it.type === 'dir')
+        .map((it) => {
+          const dashIdx = it.name.indexOf(' - ');
+          const artist = dashIdx > 0 ? it.name.slice(0, dashIdx).trim() : 'UltraStar Artist';
+          const name = dashIdx > 0 ? it.name.slice(dashIdx + 3).trim() : it.name;
+          const encFolder = encodeURIComponent(it.name);
+          const coverUrl = `${ULTRASTAR_RAW_BASE}/${encFolder}/cover.jpg`;
+          return {
+            id: 'us_' + it.name,
+            md5: 'us_' + hashCode(it.name),
+            source: 'ultrastar_gh',
+            folderName: it.name,
+            apiUrl: it.url,
+            name,
+            artist,
+            album: 'UltraStar Open Vault',
+            charter: 'UltraStar Deluxe',
+            year: 'CC',
+            genre: 'Indie / Geek Rock',
+            lengthFormatted: 'KARAOKE',
+            albumArtUrl: coverUrl,
+            fallbackArtUrl: makeFallbackArt(name, artist),
+            notesData: { hasVocals: true, hasLyrics: true }
+          };
+        });
+    }
+
+    const q = query.trim().toLowerCase();
+    const filtered = q
+      ? cachedUltraStarCatalog.filter((s) => {
+          if (searchField === 'artist') return s.artist.toLowerCase().includes(q);
+          if (searchField === 'artist_exact') return s.artist.toLowerCase() === q;
+          if (searchField === 'name') return s.name.toLowerCase().includes(q);
+          return s.name.toLowerCase().includes(q) || s.artist.toLowerCase().includes(q);
+        })
+      : cachedUltraStarCatalog;
+
+    return {
+      found: filtered.length,
+      outOf: cachedUltraStarCatalog.length,
+      page: 1,
+      songs: filtered
+    };
+  }
+
+  async function loadUltraStarGithubSong(songMeta, onProgress = () => {}) {
+    if (memoryCache.has(songMeta.md5)) {
+      onProgress('Loaded from memory cache!', 100);
+      return memoryCache.get(songMeta.md5);
+    }
+
+    onProgress('Reading UltraStar folder index...', 10);
+    const dirResp = await fetch(songMeta.apiUrl, {
+      headers: { Accept: 'application/vnd.github+json' }
+    });
+    if (!dirResp.ok) throw new Error(`Failed reading UltraStar folder (HTTP ${dirResp.status})`);
+    const entries = await dirResp.json();
+
+    const txtEntry = entries.find((e) => e.name.toLowerCase().endsWith('.txt') && !e.name.toLowerCase().includes('license'));
+    if (!txtEntry) throw new Error('No UltraStar .txt chart found in folder');
+
+    // Prefer .ogg first (smaller, fast decode), fallback to .mp3
+    const audioEntry =
+      entries.find((e) => e.name.toLowerCase().endsWith('.ogg')) ||
+      entries.find((e) => e.name.toLowerCase().endsWith('.mp3')) ||
+      entries.find((e) => e.name.toLowerCase().endsWith('.opus') || e.name.toLowerCase().endsWith('.wav'));
+
+    if (!audioEntry) throw new Error('No playable audio file found in UltraStar folder');
+
+    const bgEntry = entries.find((e) => /^background\.(jpg|jpeg|png)$/i.test(e.name));
+
+    onProgress('Streaming UltraStar pitch notes...', 22);
+    const txtResp = await fetch(txtEntry.download_url);
+    if (!txtResp.ok) throw new Error('Failed fetching UltraStar .txt');
+    const txtContent = await txtResp.text();
+    const parsedChart = window.ChartParser.parseUltraStarTxt(txtContent);
+
+    onProgress('Streaming karaoke audio track...', 45);
+    const audBytes = await fetchByteRange(audioEntry.download_url, 0, audioEntry.size, (chunk) => {
+      // Progress updated smoothly during stream
+    });
+    // Note: raw.githubusercontent.com supports standard GET; if fetchByteRange got full buffer, use it directly
+    let finalAudioBytes = audBytes;
+    if (!finalAudioBytes || finalAudioBytes.length < 1024) {
+      const fullAud = await fetch(audioEntry.download_url);
+      finalAudioBytes = new Uint8Array(await fullAud.arrayBuffer());
+    }
+
+    const ext = audioEntry.name.split('.').pop().toLowerCase();
+    const pkg = {
+      songMeta: {
+        ...songMeta,
+        year: parsedChart.metadata.year || songMeta.year,
+        genre: parsedChart.metadata.genre || songMeta.genre
+      },
+      iniMeta: {},
+      parsedChart,
+      audioFiles: [{
+        filename: audioEntry.name,
+        stem: 'song',
+        mime: extToMime(ext),
+        bytes: finalAudioBytes
+      }],
+      backgroundUrl: bgEntry ? bgEntry.download_url : songMeta.albumArtUrl
+    };
+
+    saveToCache(songMeta.md5, pkg);
+    onProgress('Ready to sing!', 100);
+    return pkg;
+  }
+
   window.SngLoader = {
     searchOnlineSongs,
     loadOnlineSongPackage,
+    fetchUltraStarOpenSongs,
+    loadUltraStarGithubSong,
     loadLocalFiles,
     stripRichTags,
     formatDurationMs,
@@ -9263,6 +10164,7 @@ ${easyLines.join('\n')}
     currentPage = Math.max(1, page);
     const listEl = document.getElementById('song-list');
     const statusEl = document.getElementById('song-list-status');
+    const searchField = document.getElementById('filter-field')?.value || 'any';
     const instrument = document.getElementById('filter-instrument').value;
     const difficulty = document.getElementById('filter-difficulty').value;
 
@@ -9273,6 +10175,7 @@ ${easyLines.join('\n')}
     try {
       const res = await window.SngLoader.searchOnlineSongs({
         query: currentQuery,
+        searchField,
         page: currentPage,
         instrument,
         difficulty
@@ -9798,8 +10701,16 @@ ${easyLines.join('\n')}
   }
 
   function wireEvents() {
-    // Top bar & Home menu
+    // Top bar & Dual-Game Stage Hub
     document.getElementById('btn-home-logo').addEventListener('click', () => showScreen('screen-home'));
+    document.getElementById('btn-stage-hub').addEventListener('click', () => showScreen('screen-hub'));
+    document.getElementById('btn-hub-fret').addEventListener('click', () => showScreen('screen-home'));
+    document.getElementById('btn-hub-fret').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        showScreen('screen-home');
+      }
+    });
     document.getElementById('btn-control-mode-pill').addEventListener('click', () => {
       window.Controls.setGamepadMode(!window.Controls.isGamepadMode());
     });
@@ -9842,6 +10753,7 @@ ${easyLines.join('\n')}
       updateActivePresetChip('');
       fetchOnlinePage(1);
     });
+    document.getElementById('filter-field').addEventListener('change', () => fetchOnlinePage(1));
     document.getElementById('filter-instrument').addEventListener('change', () => fetchOnlinePage(1));
     document.getElementById('filter-difficulty').addEventListener('change', () => fetchOnlinePage(1));
 
@@ -9849,6 +10761,9 @@ ${easyLines.join('\n')}
       chip.addEventListener('click', () => {
         const q = chip.dataset.query || '';
         document.getElementById('search-input').value = q;
+        if (chip.dataset.field) {
+          document.getElementById('filter-field').value = chip.dataset.field;
+        }
         currentQuery = q;
         updateActivePresetChip(q);
         fetchOnlinePage(1);
@@ -10092,6 +11007,11 @@ ${easyLines.join('\n')}
     syncSettingsDOM();
     wireEvents();
     wireLobbyAudioFeedback();
+
+    // Jump straight to Guitar Home when returning via ?mode=fret from Legends of Song
+    if (window.location.search.includes('mode=fret')) {
+      showScreen('screen-home');
+    }
   }
 
   if (document.readyState === 'loading') {

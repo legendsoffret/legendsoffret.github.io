@@ -36,6 +36,10 @@
     <symbol id="ico-amp" viewBox="0 0 24 24">
       <path d="M3 5h18v14H3V5zm2 2v10h14V7H5zm3 3a2 2 0 110 4 2 2 0 010-4zm4 0a2 2 0 110 4 2 2 0 010-4zm4 0a2 2 0 110 4 2 2 0 010-4z" fill="currentColor"/>
     </symbol>
+    <!-- Vintage Shure-55 Chrome Stage Microphone -->
+    <symbol id="ico-mic" viewBox="0 0 24 24">
+      <path d="M12 2c-2.8 0-5 2-5 4.6v4.8C7 14 9.2 16 12 16s5-2 5-4.6V6.6C17 4 14.8 2 12 2zm-3 3.5h6v1.2H9V5.5zm0 2.5h6v1.2H9V8zm0 2.5h6v1.2H9v-1.2zM5 11h1.5c0 3 2.5 5.5 5.5 5.5s5.5-2.5 5.5-5.5H19c0 3.5-2.6 6.4-6 6.9V21h3v1.8H8V21h3v-3.1C7.6 17.4 5 14.5 5 11z" fill="currentColor"/>
+    </symbol>
     <!-- Flame Icon -->
     <symbol id="ico-flame" viewBox="0 0 24 24">
       <path d="M13.5 2s.7 3.2-1.8 5.6c-2.2 2.1-2.6 4.5-1.4 6.4-.8-.6-1.5-1.7-1.4-3.3C6.2 12.6 5 15.3 5 17.5 5 20.6 7.8 23 12 23s7-2.7 7-6.5c0-4.2-3.2-7.3-3.2-7.3s.1 2.2-1.4 3.1C15.5 9.1 15.8 5 13.5 2z" fill="currentColor"/>
@@ -65,6 +69,11 @@
     </div>
 
     <div class="top-bar-actions">
+      <button id="btn-stage-hub" class="amp-btn" title="Switch between Guitar and Singing">STAGE HUB</button>
+      <a href="song.html" class="amp-btn vocal-jump-btn" title="Switch to Legends of Song (SingStar / UltraStar)">
+        <svg class="ico"><use href="#ico-mic"/></svg>
+        <span>LEGENDS OF SONG</span>
+      </a>
       <button id="btn-control-mode-pill" class="amp-switch-btn" title="Toggle between Guitar Strum and Auto-Strum">
         <span class="led-dot" id="mode-led"></span>
         <span>PICK MODE: <strong id="lbl-control-mode">STRUM</strong></span>
@@ -85,8 +94,66 @@
     </div>
   </header>
 
+  <!-- ==================== SCREEN 0: Y2K GRUNGE DUAL-GAME ARCADE HUB ==================== -->
+  <section id="screen-hub" class="screen active">
+    <div class="y2k-hub-wrap">
+      <div class="hub-zine-kicker">BACKSTAGE DOUBLE-BILL // SELECT YOUR INSTRUMENT</div>
+      <div class="hub-posters-grid">
+        <!-- Poster 1: Legends of Fret (Guitar Hero) -->
+        <div class="hub-poster-card fret-poster" id="btn-hub-fret" role="button" tabindex="0">
+          <div class="rivet tl"></div><div class="rivet tr"></div>
+          <div class="rivet bl"></div><div class="rivet br"></div>
+          <div class="poster-tape-tag">STAGE A // 5-FRET SHRED</div>
+          <svg class="hub-emblem-svg" viewBox="0 0 260 110" aria-hidden="true">
+            <polygon points="10,22 92,44 74,56 26,48 86,68 72,80 38,76 94,90 118,74 110,40" fill="#8f1111" stroke="#000" stroke-width="3.5"/>
+            <polygon points="250,22 168,44 186,56 234,48 174,68 188,80 222,76 166,90 142,74 150,40" fill="#8f1111" stroke="#000" stroke-width="3.5"/>
+            <polygon points="130,8 160,28 152,88 130,104 108,88 100,28" fill="#181312" stroke="#d8ab4e" stroke-width="3.5"/>
+            <polygon points="135,18 117,56 131,56 123,92 146,50 131,50" fill="#d8ab4e"/>
+          </svg>
+          <h2 class="hub-poster-title">LEGENDS <span>OF</span> FRET</h2>
+          <p class="hub-poster-desc">GUITAR HERO &amp; CLONE HERO PORT • 89,000+ STREAMED CHARTS • REMAPPABLE KEYS &amp; USB GUITARS</p>
+          <div class="fret-neck-bar hub-mini-neck">
+            <span class="neck-peg green">A</span>
+            <span class="neck-peg red">S</span>
+            <span class="neck-peg yellow">D</span>
+            <span class="neck-peg blue">F</span>
+            <span class="neck-peg orange">G</span>
+          </div>
+          <span class="gh-stamp-btn hub-enter-btn">ENTER GUITAR STAGE</span>
+        </div>
+
+        <!-- Poster 2: Legends of Song (SingStar / UltraStar) -->
+        <a href="song.html" class="hub-poster-card song-poster" id="btn-hub-song">
+          <div class="rivet tl"></div><div class="rivet tr"></div>
+          <div class="rivet bl"></div><div class="rivet br"></div>
+          <div class="poster-tape-tag teal">STAGE B // LIVE MIC KARAOKE</div>
+          <svg class="hub-emblem-svg" viewBox="0 0 260 110" aria-hidden="true">
+            <polygon points="15,34 95,48 80,62 34,58 92,74 78,86 108,82 104,42" fill="#16697a" stroke="#000" stroke-width="3.5"/>
+            <polygon points="245,34 165,48 180,62 226,58 168,74 182,86 152,82 156,42" fill="#16697a" stroke="#000" stroke-width="3.5"/>
+            <rect x="112" y="14" width="36" height="54" rx="18" fill="#d8dee3" stroke="#000" stroke-width="3.5"/>
+            <line x1="116" y1="28" x2="144" y2="28" stroke="#111" stroke-width="3"/>
+            <line x1="115" y1="38" x2="145" y2="38" stroke="#111" stroke-width="3"/>
+            <line x1="116" y1="48" x2="144" y2="48" stroke="#111" stroke-width="3"/>
+            <path d="M102,46 A28,28 0 0,0 158,46" fill="none" stroke="#d8ab4e" stroke-width="4"/>
+            <line x1="130" y1="74" x2="130" y2="98" stroke="#d8ab4e" stroke-width="5"/>
+            <line x1="112" y1="98" x2="148" y2="98" stroke="#d8ab4e" stroke-width="4"/>
+          </svg>
+          <h2 class="hub-poster-title song-title-accent">LEGENDS <span>OF</span> SONG</h2>
+          <p class="hub-poster-desc">SINGSTAR &amp; ULTRASTAR VOCAL PORT • LIVE MIC PITCH TRACKING • ENCORE VOCAL STEMS + OPEN ULTRASTAR VAULT</p>
+          <div class="hub-pitch-bars">
+            <span class="pbar p1"></span>
+            <span class="pbar p2 gold"></span>
+            <span class="pbar p3"></span>
+            <span class="pbar p4"></span>
+          </div>
+          <span class="gh-stamp-btn hub-enter-btn teal-cta">ENTER VOCAL STAGE</span>
+        </a>
+      </div>
+    </div>
+  </section>
+
   <!-- ==================== SCREEN 1: MAIN MENU (GH3 POSTER VIBE) ==================== -->
-  <main id="screen-home" class="screen active">
+  <main id="screen-home" class="screen">
     <div class="gh-home-layout">
       <!-- Left: Giant Guitar Hero Crest & Winged Emblem -->
       <div class="gh-poster-emblem">
@@ -164,6 +231,15 @@
         <!-- Search & Filter Rack -->
         <div id="panel-online-controls" class="search-panel">
           <form id="search-form" class="search-bar-row">
+            <select id="filter-field" class="gh-select" title="Choose which field to search (Selectable)">
+              <option value="any" selected>ALL FIELDS</option>
+              <option value="artist">ARTIST</option>
+              <option value="artist_exact">ARTIST (EXACT)</option>
+              <option value="name">SONG TITLE</option>
+              <option value="album">ALBUM</option>
+              <option value="charter">CHARTER</option>
+            </select>
+
             <div class="search-input-wrap">
               <input
                 type="text"
@@ -195,16 +271,16 @@
 
           <div class="quick-chips-row">
             <span class="chip-label">BANDS / SETS:</span>
-            <button type="button" class="preset-chip active" data-query="">ALL</button>
-            <button type="button" class="preset-chip" data-query="Guitar Hero">GH CLASSICS</button>
-            <button type="button" class="preset-chip" data-query="Through the Fire and Flames">DRAGONFORCE</button>
-            <button type="button" class="preset-chip" data-query="Cliffs of Dover">ERIC JOHNSON</button>
-            <button type="button" class="preset-chip" data-query="Metallica">METALLICA</button>
-            <button type="button" class="preset-chip" data-query="Megadeth">MEGADETH</button>
-            <button type="button" class="preset-chip" data-query="Iron Maiden">IRON MAIDEN</button>
-            <button type="button" class="preset-chip" data-query="Muse">MUSE</button>
-            <button type="button" class="preset-chip" data-query="Black Sabbath">SABBATH</button>
-            <button type="button" class="preset-chip" data-query="Buckethead">BUCKETHEAD</button>
+            <button type="button" class="preset-chip active" data-query="" data-field="any">ALL</button>
+            <button type="button" class="preset-chip" data-query="Guitar Hero" data-field="any">GH CLASSICS</button>
+            <button type="button" class="preset-chip" data-query="Through the Fire and Flames" data-field="name">DRAGONFORCE</button>
+            <button type="button" class="preset-chip" data-query="Cliffs of Dover" data-field="name">ERIC JOHNSON</button>
+            <button type="button" class="preset-chip" data-query="Metallica" data-field="artist_exact">METALLICA</button>
+            <button type="button" class="preset-chip" data-query="Megadeth" data-field="artist_exact">MEGADETH</button>
+            <button type="button" class="preset-chip" data-query="Iron Maiden" data-field="artist_exact">IRON MAIDEN</button>
+            <button type="button" class="preset-chip" data-query="Muse" data-field="artist_exact">MUSE</button>
+            <button type="button" class="preset-chip" data-query="Black Sabbath" data-field="artist_exact">SABBATH</button>
+            <button type="button" class="preset-chip" data-query="Buckethead" data-field="artist_exact">BUCKETHEAD</button>
           </div>
         </div>
 

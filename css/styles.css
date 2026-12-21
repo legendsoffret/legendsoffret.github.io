@@ -255,6 +255,177 @@ kbd {
   height: 100vh;
 }
 
+a.amp-btn {
+  text-decoration: none;
+}
+
+.vocal-jump-btn {
+  border-color: #268ea6;
+}
+.vocal-jump-btn:hover {
+  background: #186f85;
+}
+
+/* ==================== SCREEN 0: Y2K GRUNGE DUAL-GAME ARCADE HUB ==================== */
+#screen-hub {
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+}
+
+.y2k-hub-wrap {
+  width: min(1040px, 96vw);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 20px;
+}
+
+.hub-zine-kicker {
+  font-family: var(--font-tape);
+  font-size: 13px;
+  letter-spacing: 3px;
+  background: #0c0a09;
+  border: 2px solid var(--brass-gold);
+  box-shadow: 4px 4px 0 #000;
+  padding: 5px 18px;
+  color: var(--brass-bright);
+  transform: rotate(-0.8deg);
+}
+
+.hub-posters-grid {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 28px;
+}
+
+.hub-poster-card {
+  position: relative;
+  text-decoration: none;
+  color: var(--paper-bone);
+  background:
+    repeating-linear-gradient(-45deg, rgba(255,255,255,0.014) 0 3px, transparent 3px 7px),
+    linear-gradient(180deg, #1c1513 0%, #0e0b0a 100%);
+  border: 3px solid var(--brass-gold);
+  outline: 2px solid #000;
+  box-shadow: 10px 10px 0 #000;
+  padding: 26px 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 12px;
+  cursor: pointer;
+  transition: transform 0.1s ease, box-shadow 0.1s ease, border-color 0.1s ease;
+}
+
+.hub-poster-card.fret-poster {
+  transform: rotate(-1.1deg);
+}
+
+.hub-poster-card.song-poster {
+  border-color: #36b9d6;
+  background:
+    repeating-linear-gradient(45deg, rgba(56,232,255,0.015) 0 3px, transparent 3px 7px),
+    linear-gradient(180deg, #131c20 0%, #0b0e10 100%);
+  transform: rotate(1.1deg);
+}
+
+.hub-poster-card:hover {
+  transform: translate(-3px, -4px) rotate(0deg);
+  border-color: var(--paper-bone);
+  box-shadow: 14px 14px 0 #000;
+}
+
+.poster-tape-tag {
+  background: var(--blood-red);
+  border: 2px solid #000;
+  box-shadow: 3px 3px 0 #000;
+  padding: 3px 12px;
+  font-family: var(--font-tape);
+  font-size: 11px;
+  letter-spacing: 1.8px;
+  color: var(--paper-bone);
+  transform: skewX(-6deg);
+}
+
+.poster-tape-tag.teal {
+  background: #166f85;
+}
+
+.hub-emblem-svg {
+  width: 220px;
+  height: 94px;
+}
+
+.hub-poster-title {
+  font-family: var(--font-rock);
+  font-size: clamp(32px, 3.8vw, 46px);
+  line-height: 1;
+  letter-spacing: 2px;
+  text-shadow: -2px -2px 0 #000, 2px -2px 0 #000, 3px 5px 0 #000;
+}
+
+.hub-poster-title span {
+  font-size: 0.62em;
+  color: var(--blood-bright);
+  vertical-align: middle;
+}
+
+.hub-poster-title.song-title-accent span {
+  color: #38e8ff;
+}
+
+.hub-poster-desc {
+  font-size: 12.5px;
+  letter-spacing: 1.1px;
+  color: var(--paper-aged);
+  max-width: 390px;
+  line-height: 1.4;
+}
+
+.hub-mini-neck {
+  border-top: none;
+  padding-top: 2px;
+}
+
+.hub-pitch-bars {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 26px;
+}
+
+.hub-pitch-bars .pbar {
+  display: inline-block;
+  height: 11px;
+  border-radius: 6px;
+  background: #38e8ff;
+  border: 2px solid #000;
+  box-shadow: 2px 3px 0 #000;
+}
+.hub-pitch-bars .p1 { width: 42px; transform: translateY(4px); }
+.hub-pitch-bars .p2.gold { width: 58px; background: #ffe066; transform: translateY(-4px); }
+.hub-pitch-bars .p3 { width: 46px; transform: translateY(1px); }
+.hub-pitch-bars .p4 { width: 38px; transform: translateY(-3px); }
+
+.hub-enter-btn {
+  margin-top: 6px;
+  width: 100%;
+  text-align: center;
+  font-size: 17px;
+  padding: 10px 18px;
+}
+
+.hub-enter-btn.teal-cta {
+  background: #177187;
+}
+.hub-poster-card.song-poster:hover .teal-cta {
+  background: #2093b0;
+}
+
 /* ==================== SCREEN 1: GUITAR HERO III POSTER HOME ==================== */
 #screen-home {
   align-items: center;
@@ -2117,6 +2288,7 @@ body.sp-active .hud-lyrics .lyr-active {
 .hidden { display: none !important; }
 
 @media (max-width: 960px) {
+  .hub-posters-grid { grid-template-columns: 1fr; }
   .gh-home-layout { grid-template-columns: 1fr; gap: 22px; }
   .library-container { grid-template-columns: 1fr; overflow-y: auto; }
 }

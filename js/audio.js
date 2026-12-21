@@ -15,6 +15,7 @@
   let spSfxGain = null;
   let uiSfxGain = null;
   let playerStemGain = null;
+  let vocalGuideGain = null;
   let backingStemGain = null;
 
   let whiteNoiseBuf = null;
@@ -26,6 +27,7 @@
   let missSfxVolume = 0.65;
   let spSfxVolume = 0.35;  // Quieter default so Star Power never overpowers the song!
   let uiSfxVolume = 0.60;
+  let vocalGuideVolume = 0.35;
   let muteTrackOnMiss = true;
 
   let decodedStems = [];
@@ -58,6 +60,10 @@
       playerStemGain = ctx.createGain();
       playerStemGain.gain.value = 1.0;
       playerStemGain.connect(masterGain);
+
+      vocalGuideGain = ctx.createGain();
+      vocalGuideGain.gain.value = 1.0;
+      vocalGuideGain.connect(masterGain);
 
       backingStemGain = ctx.createGain();
       backingStemGain.gain.value = 1.0;
@@ -329,13 +335,19 @@
     const matchesPlayer = (stem) =>
       stem === instrument || (instrument === 'guitarcoop' && stem === 'guitar');
 
-    const hasPlayerTrack = decodedStems.some((s) => s.isAudible && matchesPlayer(s.stem));
+    const isVocalsMode = instrument === 'vocals';
+    const hasVocalStem = decodedStems.some((s) => s.isAudible && s.stem === 'vocals') &&
+      decodedStems.some((s) => s.isAudible && s.stem !== 'vocals' && s.stem !== 'crowd');
+
+    const hasPlayerTrack = !isVocalsMode && decodedStems.some((s) => s.isAudible && matchesPlayer(s.stem));
     const hasAudibleBacking = decodedStems.some((s) => s.isAudible && !matchesPlayer(s.stem) && s.stem !== 'crowd');
-    hasDedicatedPlayerStem = hasPlayerTrack && hasAudibleBacking;
+    hasDedicatedPlayerStem = isVocalsMode ? hasVocalStem : (hasPlayerTrack && hasAudibleBacking);
 
     playerStemGain.gain.cancelScheduledValues(ctx.currentTime);
+    vocalGuideGain.gain.cancelScheduledValues(ctx.currentTime);
     backingStemGain.gain.cancelScheduledValues(ctx.currentTime);
     playerStemGain.gain.setValueAtTime(1.0, ctx.currentTime);
+    vocalGuideGain.gain.setValueAtTime(isVocalsMode && hasVocalStem ? vocalGuideVolume : 1.0, ctx.currentTime);
     backingStemGain.gain.setValueAtTime(1.0, ctx.currentTime);
 
     const now = ctx.currentTime;
@@ -346,8 +358,9 @@
       src.buffer = item.buffer;
       src.playbackRate.value = playbackRate;
 
-      const isPlayerStem = hasDedicatedPlayerStem && matchesPlayer(item.stem);
-      src.connect(isPlayerStem ? playerStemGain : backingStemGain);
+      const isVocalGuide = isVocalsMode && hasVocalStem && item.stem === 'vocals';
+      const isPlayerStem = !isVocalsMode && hasDedicatedPlayerStem && matchesPlayer(item.stem);
+      src.connect(isVocalGuide ? vocalGuideGain : (isPlayerStem ? playerStemGain : backingStemGain));
 
       let started = false;
       if (fromSongTime < 0) {
@@ -1132,8 +1145,34 @@
 [Events]
 {
   0 = E "section Riff Intro"
+  0 = E "phrase_start"
+  0 = E "lyric Step"
+  192 = E "lyric on"
+  384 = E "lyric stage"
+  576 = E "lyric turn"
+  768 = E "lyric up"
+  960 = E "lyric the"
+  1152 = E "lyric gain"
+  1440 = E "phrase_end"
   ${4 * 4 * res} = E "section Driving Verse"
+  ${4 * 4 * res} = E "phrase_start"
+  ${4 * 4 * res} = E "lyric Burn-"
+  ${4 * 4 * res + 192} = E "lyric ing"
+  ${4 * 4 * res + 384} = E "lyric down"
+  ${4 * 4 * res + 576} = E "lyric the"
+  ${4 * 4 * res + 768} = E "lyric mid-"
+  ${4 * 4 * res + 960} = E "lyric night"
+  ${4 * 4 * res + 1152} = E "lyric lane"
+  ${4 * 4 * res + 1440} = E "phrase_end"
   ${8 * 4 * res} = E "section Power Chorus"
+  ${8 * 4 * res} = E "phrase_start"
+  ${8 * 4 * res} = E "lyric Scream"
+  ${8 * 4 * res + 288} = E "lyric it"
+  ${8 * 4 * res + 576} = E "lyric loud"
+  ${8 * 4 * res + 864} = E "lyric into"
+  ${8 * 4 * res + 1152} = E "lyric the"
+  ${8 * 4 * res + 1344} = E "lyric night"
+  ${8 * 4 * res + 1728} = E "phrase_end"
   ${soloStartTick} = E "section Shred Guitar Solo"
   ${soloEndTick} = E "section Finale Outro"
 }
@@ -1220,6 +1259,13 @@ ${easyLines.join('\n')}
     if (uiSfxGain && ctx) uiSfxGain.gain.setValueAtTime(uiSfxVolume, ctx.currentTime);
   }
 
+  function setVocalGuideVolume(val01) {
+    vocalGuideVolume = Math.max(0, Math.min(1, val01));
+    if (vocalGuideGain && ctx && activeInstrument === 'vocals' && hasDedicatedPlayerStem) {
+      vocalGuideGain.gain.setTargetAtTime(vocalGuideVolume, ctx.currentTime, 0.02);
+    }
+  }
+
   function setMuteOnMiss(enabled) {
     muteTrackOnMiss = Boolean(enabled);
   }
@@ -1241,10 +1287,12 @@ ${easyLines.join('\n')}
     hasIsolatedStems,
     setPlayerTrackMuted,
     setWhammyModulation,
+    getContext: () => ctx,
     setMasterVolume,
     setMissSfxVolume,
     setSpSfxVolume,
     setUiSfxVolume,
+    setVocalGuideVolume,
     setSfxVolume: setMissSfxVolume,
     setMuteOnMiss,
     playMissClack,

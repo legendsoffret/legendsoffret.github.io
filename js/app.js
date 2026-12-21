@@ -158,6 +158,7 @@
     currentPage = Math.max(1, page);
     const listEl = document.getElementById('song-list');
     const statusEl = document.getElementById('song-list-status');
+    const searchField = document.getElementById('filter-field')?.value || 'any';
     const instrument = document.getElementById('filter-instrument').value;
     const difficulty = document.getElementById('filter-difficulty').value;
 
@@ -168,6 +169,7 @@
     try {
       const res = await window.SngLoader.searchOnlineSongs({
         query: currentQuery,
+        searchField,
         page: currentPage,
         instrument,
         difficulty
@@ -693,8 +695,16 @@
   }
 
   function wireEvents() {
-    // Top bar & Home menu
+    // Top bar & Dual-Game Stage Hub
     document.getElementById('btn-home-logo').addEventListener('click', () => showScreen('screen-home'));
+    document.getElementById('btn-stage-hub').addEventListener('click', () => showScreen('screen-hub'));
+    document.getElementById('btn-hub-fret').addEventListener('click', () => showScreen('screen-home'));
+    document.getElementById('btn-hub-fret').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        showScreen('screen-home');
+      }
+    });
     document.getElementById('btn-control-mode-pill').addEventListener('click', () => {
       window.Controls.setGamepadMode(!window.Controls.isGamepadMode());
     });
@@ -737,6 +747,7 @@
       updateActivePresetChip('');
       fetchOnlinePage(1);
     });
+    document.getElementById('filter-field').addEventListener('change', () => fetchOnlinePage(1));
     document.getElementById('filter-instrument').addEventListener('change', () => fetchOnlinePage(1));
     document.getElementById('filter-difficulty').addEventListener('change', () => fetchOnlinePage(1));
 
@@ -744,6 +755,9 @@
       chip.addEventListener('click', () => {
         const q = chip.dataset.query || '';
         document.getElementById('search-input').value = q;
+        if (chip.dataset.field) {
+          document.getElementById('filter-field').value = chip.dataset.field;
+        }
         currentQuery = q;
         updateActivePresetChip(q);
         fetchOnlinePage(1);
@@ -987,6 +1001,11 @@
     syncSettingsDOM();
     wireEvents();
     wireLobbyAudioFeedback();
+
+    // Jump straight to Guitar Home when returning via ?mode=fret from Legends of Song
+    if (window.location.search.includes('mode=fret')) {
+      showScreen('screen-home');
+    }
   }
 
   if (document.readyState === 'loading') {

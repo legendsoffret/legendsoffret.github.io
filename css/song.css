@@ -1,0 +1,168 @@
+/* ==========================================================================
+   LEGENDS OF SONG — Rocky Y2K Grunge Vocal Stage & SingStar Booth Styling
+   Oxidized Y2K steel-teal, distressed chrome, tarnished brass & zine grit.
+   ========================================================================== */
+
+body.y2k-vocal-theme {
+  --vocal-teal: #1c8ca6;
+  --vocal-cyan: #38e8ff;
+  --vocal-chrome: #d8dee3;
+}
+
+.vocal-topbar {
+  border-bottom-color: var(--vocal-cyan);
+}
+
+a.amp-btn {
+  text-decoration: none;
+}
+
+.mic-monitor-box {
+  background: #0a0909;
+  border: 2px solid #3c332b;
+  padding: 8px 10px;
+  margin-bottom: 10px;
+  box-shadow: 3px 3px 0 #000;
+}
+
+.mic-mon-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.9px;
+  margin-bottom: 6px;
+}
+
+.mic-status-badge {
+  color: var(--paper-aged);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mic-status-badge.live {
+  color: #36ff6a;
+}
+
+.mic-live-note {
+  color: var(--vocal-cyan);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.mic-vu-track {
+  height: 7px;
+  background: #1a1614;
+  border: 1px solid #000;
+}
+
+.mic-vu-fill {
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, #26e639 0%, #f5d316 70%, #e82525 100%);
+  transition: width 0.05s linear;
+}
+
+.vocal-type-tag {
+  background: #0b0908;
+  border: 1px solid #4a3c30;
+  color: var(--paper-aged);
+  padding: 2px 7px;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 1px;
+}
+
+.vocal-type-tag.pitched {
+  border-color: var(--vocal-cyan);
+  color: var(--vocal-cyan);
+}
+
+.vocal-cta {
+  background: linear-gradient(180deg, #1b7e96 0%, #0e4657 100%);
+  border-color: var(--paper-bone);
+}
+.vocal-cta:hover:not(:disabled) {
+  background: linear-gradient(180deg, #249cb8 0%, #145c73 100%);
+}
+
+#vocal-canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.vocal-sp-top {
+  position: absolute;
+  top: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 260px;
+  background: #120f0e;
+  border: 2px solid var(--brass-gold);
+  box-shadow: 5px 5px 0 #000;
+  padding: 6px 10px;
+  text-align: center;
+  pointer-events: none;
+}
+
+.vsp-bar-outer {
+  height: 9px;
+  background: #070606;
+  border: 1px solid #3c3027;
+}
+
+.vsp-bar-fill {
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, #1c8ca6, #38e8ff, #d8fbff);
+  transition: width 0.1s linear;
+}
+
+.vsp-lbl {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 1.2px;
+  color: var(--vocal-cyan);
+  margin-top: 4px;
+}
+
+.vocal-mult-pill {
+  font-family: var(--font-rock);
+  font-size: 22px;
+  color: var(--paper-bone);
+  padding-left: 8px;
+  border-left: 2px solid #3c3027;
+}
+.vocal-mult-pill span {
+  font-size: 14px;
+  color: var(--vocal-cyan);
+}
+
+.vocal-karaoke-footer {
+  position: absolute;
+  bottom: 22px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(860px, 92vw);
+  background: rgba(14, 11, 10, 0.92);
+  border: 3px solid var(--brass-gold);
+  box-shadow: 8px 8px 0 #000;
+  padding: 12px 22px;
+  text-align: center;
+  pointer-events: none;
+}
+
+.vocal-big-lyrics {
+  font-size: 27px;
+  min-height: 34px;
+}
+
+.vocal-next-lyrics {
+  font-size: 16.5px;
+  min-height: 21px;
+  margin-top: 3px;
+}

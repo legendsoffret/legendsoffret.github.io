@@ -1,0 +1,401 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LEGENDS OF SONG — SingStar &amp; UltraStar Rock Karaoke Port</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Metal+Mania&family=New+Rocker&family=Oswald:wght@500;700&family=Special+Elite&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/styles.css" />
+  <link rel="stylesheet" href="css/song.css" />
+</head>
+<body class="y2k-vocal-theme">
+  <!-- Custom Hand-Crafted Y2K Grunge SVG Sprite Sheet (Zero Emojis) -->
+  <svg xmlns="http://www.w3.org/2000/svg" style="display:none">
+    <!-- Vintage Shure-55 Elvis / Grunge Chrome Stage Microphone -->
+    <symbol id="ico-mic" viewBox="0 0 24 24">
+      <path d="M12 2c-2.8 0-5 2-5 4.6v4.8C7 14 9.2 16 12 16s5-2 5-4.6V6.6C17 4 14.8 2 12 2zm-3 3.5h6v1.2H9V5.5zm0 2.5h6v1.2H9V8zm0 2.5h6v1.2H9v-1.2zM5 11h1.5c0 3 2.5 5.5 5.5 5.5s5.5-2.5 5.5-5.5H19c0 3.5-2.6 6.4-6 6.9V21h3v1.8H8V21h3v-3.1C7.6 17.4 5 14.5 5 11z" fill="currentColor"/>
+    </symbol>
+    <symbol id="ico-guitar" viewBox="0 0 24 24">
+      <path d="M20.5 2L18 4.5l1.5 1.5L22 3.5 20.5 2zM17.2 5.3l-6.9 6.9-4.8-1.4L2 14.3l6.2 1.5 1.5 6.2 3.5-3.5-1.4-4.8 6.9-6.9-1.5-1.5z" fill="currentColor"/>
+    </symbol>
+    <symbol id="ico-bolt" viewBox="0 0 24 24">
+      <polygon points="14,1 4,14 11,14 9,23 20,10 13,10" fill="currentColor" />
+    </symbol>
+    <symbol id="ico-amp" viewBox="0 0 24 24">
+      <path d="M3 5h18v14H3V5zm2 2v10h14V7H5zm3 3a2 2 0 110 4 2 2 0 010-4zm4 0a2 2 0 110 4 2 2 0 010-4zm4 0a2 2 0 110 4 2 2 0 010-4z" fill="currentColor"/>
+    </symbol>
+  </svg>
+
+  <!-- Y2K Grunge Stage & Halftone Zine Backdrop -->
+  <div class="stage-backdrop">
+    <div id="song-bg-image" class="song-bg-image"></div>
+    <div class="stage-halftone"></div>
+    <div class="spotlight spotlight-1"></div>
+    <div class="spotlight spotlight-2"></div>
+    <div class="stage-vignette"></div>
+    <div class="grunge-grain"></div>
+  </div>
+
+  <!-- Top Y2K Brushed-Chrome & Brass Console Bar -->
+  <header id="vtop-bar" class="top-bar vocal-topbar">
+    <div class="brand-logo" onclick="window.location.href='index.html'" title="Back to Legends Stage Hub">
+      <svg class="brand-crest" viewBox="0 0 36 36">
+        <polygon points="18,1 22,12 34,10 25,19 31,31 18,24 5,31 11,19 2,10 14,12" fill="#18788c" stroke="#ece0c8" stroke-width="1.8"/>
+      </svg>
+      <div class="logo-text">
+        <span class="logo-main">LEGENDS OF SONG</span>
+        <span class="logo-sub">SINGSTAR &amp; ULTRASTAR VOCAL STAGE</span>
+      </div>
+    </div>
+
+    <div class="top-bar-actions">
+      <a href="index.html" class="amp-btn" title="Return to Dual-Game Hub">STAGE HUB</a>
+      <a href="index.html?mode=fret" class="amp-btn" title="Switch to Legends of Fret Guitar Mode">
+        <svg class="ico"><use href="#ico-guitar"/></svg>
+        <span>SWITCH TO GUITAR</span>
+      </a>
+      <button id="btn-toggle-mic" class="amp-switch-btn">
+        <span class="led-dot" id="mic-led"></span>
+        <svg class="ico"><use href="#ico-mic"/></svg>
+        <strong>ENABLE MIC</strong>
+      </button>
+      <button id="btn-mic-settings" class="amp-btn">
+        <svg class="ico"><use href="#ico-amp"/></svg>
+        <span>MIC &amp; MIX</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- ==================== SCREEN 1: DUAL-LIBRARY VOCAL SETLIST & MIC RIG ==================== -->
+  <main id="vscreen-library" class="screen active">
+    <div class="library-container">
+      <!-- Left: Multi-Library Vocal Song Browser -->
+      <div class="library-left">
+        <div class="library-tabs">
+          <button id="vtab-encore" class="lib-tab active">ENCORE VOCALS (<span id="encore-vocal-count">10,687</span>)</button>
+          <button id="vtab-ultrastar" class="lib-tab">ULTRASTAR DELUXE VAULT (39)</button>
+          <button id="vtab-builtin" class="lib-tab">HOUSE DEMOS (3)</button>
+          <button id="vtab-local" class="lib-tab">IMPORT ULTRASTAR .TXT</button>
+        </div>
+
+        <!-- Search & Selectable Artist Filter Rack -->
+        <div id="vpanel-search" class="search-panel">
+          <form id="vsearch-form" class="search-bar-row">
+            <select id="vfilter-field" class="gh-select" title="Select what field to filter by">
+              <option value="any" selected>ALL FIELDS</option>
+              <option value="artist">ARTIST</option>
+              <option value="artist_exact">ARTIST (EXACT)</option>
+              <option value="name">SONG TITLE</option>
+              <option value="album">ALBUM</option>
+              <option value="charter">CHARTER</option>
+            </select>
+
+            <div class="search-input-wrap">
+              <input
+                type="text"
+                id="vsearch-input"
+                placeholder="SEARCH VOCAL TRACKS, BANDS OR ALBUMS..."
+                autocomplete="off"
+              />
+              <button type="button" id="vbtn-clear" class="clear-search-btn" title="Clear">X</button>
+            </div>
+
+            <button type="submit" class="gh-stamp-btn">FIND</button>
+          </form>
+
+          <div id="vchips-row" class="quick-chips-row">
+            <span class="chip-label">Y2K / ROCK BANDS:</span>
+            <button type="button" class="preset-chip active" data-query="" data-field="any">ALL</button>
+            <button type="button" class="preset-chip" data-query="Linkin Park" data-field="artist_exact">LINKIN PARK</button>
+            <button type="button" class="preset-chip" data-query="Nirvana" data-field="artist_exact">NIRVANA</button>
+            <button type="button" class="preset-chip" data-query="Muse" data-field="artist_exact">MUSE</button>
+            <button type="button" class="preset-chip" data-query="Green Day" data-field="artist_exact">GREEN DAY</button>
+            <button type="button" class="preset-chip" data-query="My Chemical Romance" data-field="artist_exact">MCR</button>
+            <button type="button" class="preset-chip" data-query="Paramore" data-field="artist_exact">PARAMORE</button>
+            <button type="button" class="preset-chip" data-query="Evanescence" data-field="artist_exact">EVANESCENCE</button>
+            <button type="button" class="preset-chip" data-query="System of a Down" data-field="artist_exact">SOAD</button>
+            <button type="button" class="preset-chip" data-query="Queen" data-field="artist_exact">QUEEN</button>
+          </div>
+        </div>
+
+        <!-- Local UltraStar .TXT + MP3/OGG Dropzone -->
+        <div id="vpanel-local" class="local-drop-panel hidden">
+          <div id="vdropzone" class="dropzone">
+            <h3>DROP ULTRASTAR .TXT + MP3/OGG (OR CLONE HERO .SNG)</h3>
+            <p>SUPPORTS USDB / ULTRASTAR DELUXE .TXT FILES WITH GOLDEN NOTES (*) &amp; RAP TUBES (R/F) — ZERO UPLOAD</p>
+            <label class="gh-stamp-btn file-label">
+              SELECT KARAOKE FILES
+              <input type="file" id="vlocal-input" multiple accept=".txt,.sng,.mid,.midi,.chart,.mp3,.ogg,.opus,.wav,.flac,.jpg,.png" hidden />
+            </label>
+          </div>
+        </div>
+
+        <div id="vsong-status" class="song-list-status hidden"></div>
+        <div id="vsong-list" class="song-list" role="listbox"></div>
+
+        <div id="vpagination" class="pagination-bar">
+          <button id="vbtn-prev" class="gh-small-btn" disabled>&lt;&lt; PREV</button>
+          <span id="vlbl-page" class="page-info">PAGE 1</span>
+          <button id="vbtn-next" class="gh-small-btn">NEXT &gt;&gt;</button>
+        </div>
+      </div>
+
+      <!-- Right: Backstage Vocal Booth & Live Mic Signal Check -->
+      <aside class="library-right vocal-rig-panel">
+        <div class="rivet tl"></div><div class="rivet tr"></div>
+        <div class="rivet bl"></div><div class="rivet br"></div>
+
+        <!-- Live Microphone VU & Pitch Monitor Strip -->
+        <div class="mic-monitor-box">
+          <div class="mic-mon-top">
+            <span id="mic-status-badge" class="mic-status-badge">CLICK "ENABLE MIC" TO CHECK VOICE</span>
+            <strong id="mic-live-note" class="mic-live-note">SING TO TEST</strong>
+          </div>
+          <div class="mic-vu-track">
+            <div id="mic-vu-fill" class="mic-vu-fill"></div>
+          </div>
+        </div>
+
+        <div class="inspector-empty" id="vinsp-empty">
+          <div class="vinyl-disc"></div>
+          <h3>CHOOSE A VOCAL TRACK</h3>
+          <p>STREAM FROM 10,600+ MULTI-STEM ENCORE SONGS OR THE OFFICIAL OPEN ULTRASTAR VAULT.</p>
+        </div>
+
+        <div class="inspector-content hidden" id="vinsp-content">
+          <div class="album-art-frame">
+            <img id="vinsp-art" src="" alt="Cover" />
+            <div class="album-length-badge" id="vinsp-length">0:00</div>
+          </div>
+
+          <div>
+            <h2 id="vinsp-title" class="insp-title">TRACK TITLE</h2>
+            <div id="vinsp-artist" class="insp-artist">ARTIST</div>
+          </div>
+
+          <div class="insp-meta-grid">
+            <div><span>ALBUM:</span> <strong id="vinsp-album">—</strong></div>
+            <div><span>SOURCE:</span> <strong id="vinsp-charter">—</strong></div>
+          </div>
+
+          <div class="insp-personal-best hidden" id="vinsp-pb-box">
+            <span>BEST VOCAL RUN</span>
+            <strong id="vinsp-pb-val">0</strong>
+          </div>
+
+          <div class="setup-controls-box">
+            <div class="setup-row">
+              <label for="vsetup-difficulty">PITCH TOLERANCE (DIFFICULTY)</label>
+              <select id="vsetup-difficulty" class="gh-select full">
+                <option value="easy">PARTY (EASY — WIDE PITCH WINDOW)</option>
+                <option value="medium" selected>CLUB (SINGSTAR STANDARD)</option>
+                <option value="hard">STUDIO (TIGHT PITCH)</option>
+                <option value="expert">VIRTUOSO (EXACT PITCH)</option>
+              </select>
+            </div>
+
+            <div class="setup-row">
+              <label for="vsetup-guide">ORIGINAL SINGER GUIDE STEM: <strong id="vlbl-guide">30%</strong></label>
+              <input type="range" id="vsetup-guide" min="0" max="100" step="5" value="30" />
+            </div>
+
+            <div class="setup-row">
+              <label for="vsetup-speed">SONG TEMPO: <strong id="vlbl-speed">100%</strong></label>
+              <input type="range" id="vsetup-speed" min="60" max="140" step="5" value="100" />
+            </div>
+
+            <div class="setup-toggles">
+              <label class="toggle-tag highlight" title="Sing in your comfortable octave (baritone or soprano) like SingStar & UltraStar">
+                <input type="checkbox" id="vchk-octave" checked />
+                <span>OCTAVE FLEX (ANY OCTAVE)</span>
+              </label>
+            </div>
+          </div>
+
+          <div id="vstream-box" class="stream-progress-box hidden">
+            <div class="stream-status-row">
+              <span id="vstream-text">STREAMING...</span>
+              <span id="vstream-pct">0%</span>
+            </div>
+            <div class="stream-bar-track">
+              <div id="vstream-fill" class="stream-bar-fill"></div>
+            </div>
+          </div>
+
+          <button id="btn-sing-now" class="gh-play-cta vocal-cta">
+            <svg class="ico"><use href="#ico-mic"/></svg>
+            <span>TAKE THE MIC</span>
+          </button>
+        </div>
+      </aside>
+    </div>
+  </main>
+
+  <!-- ==================== SCREEN 2: SINGSTAR / ULTRASTAR PITCH STAGE ==================== -->
+  <section id="vscreen-stage" class="screen">
+    <canvas id="vocal-canvas"></canvas>
+
+    <!-- Top-Left Song Tape Box -->
+    <div class="hud-top-left">
+      <div class="hud-song-title" id="vhud-title">TRACK</div>
+      <div class="hud-song-artist" id="vhud-artist">ARTIST</div>
+      <div class="hud-time-bar">
+        <div class="hud-time-fill" id="vhud-time-fill"></div>
+      </div>
+      <div class="hud-time-nums">
+        <span id="vhud-time-cur">0:00</span>
+        <span id="vhud-diff" class="hud-diff-badge">CLUB</span>
+        <span id="vhud-time-tot">0:00</span>
+      </div>
+    </div>
+
+    <!-- Top-Center Vocal Overdrive Meter -->
+    <div class="vocal-sp-top">
+      <div class="vsp-bar-outer">
+        <div id="vhud-sp-fill" class="vsp-bar-fill"></div>
+      </div>
+      <div id="vhud-sp-lbl" class="vsp-lbl">OVERDRIVE 0%</div>
+    </div>
+
+    <!-- Top-Right Score & Phrase Multiplier -->
+    <div class="hud-top-right">
+      <div class="hud-score-box">
+        <div class="hud-score-label">VOCAL SCORE</div>
+        <div class="hud-score-value" id="vhud-score">0</div>
+      </div>
+      <div class="hud-stars-row">
+        <div class="hud-stars" id="vhud-stars">☆☆☆☆☆</div>
+        <div class="vocal-mult-pill" id="vhud-mult">1<span>X</span></div>
+      </div>
+      <div class="hud-nps-row">
+        <span id="vhud-streak">0 PHRASE STREAK</span>
+      </div>
+      <button id="vhud-pause" class="hud-pause-btn">PAUSE [ESC]</button>
+    </div>
+
+    <!-- Bottom Two-Line SingStar Karaoke Lyric Stage Box -->
+    <div class="vocal-karaoke-footer">
+      <div id="vhud-lyrics-cur" class="hud-lyrics vocal-big-lyrics"></div>
+      <div id="vhud-lyrics-next" class="hud-lyrics-next vocal-next-lyrics"></div>
+    </div>
+
+    <!-- Pause Overlay -->
+    <div id="voverlay-pause" class="game-overlay hidden">
+      <div class="overlay-box">
+        <h2>VOCAL SET PAUSED</h2>
+        <p id="vpause-name" class="overlay-sub"></p>
+        <div class="overlay-menu">
+          <button id="vbtn-resume" class="gh-slab primary"><span class="slab-body"><span class="slab-title">RESUME SINGING</span></span></button>
+          <button id="vbtn-restart" class="gh-slab"><span class="slab-body"><span class="slab-title">RESTART SONG</span></span></button>
+          <button id="vbtn-pause-mic" class="gh-slab"><span class="slab-body"><span class="slab-title">MIC &amp; MIX SETTINGS</span></span></button>
+          <button id="vbtn-quit" class="gh-slab danger"><span class="slab-body"><span class="slab-title">EXIT TO VOCAL SETLIST</span></span></button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== SCREEN 3: VOCAL PRESS REVIEW ==================== -->
+  <section id="vscreen-results" class="screen">
+    <div class="results-card">
+      <div class="results-header">
+        <div id="vres-rank" class="res-fc-banner">HEADLINER</div>
+        <div class="press-kicker">SINGSTAR STAGE REVIEW</div>
+        <h1 id="vres-title">TRACK TITLE</h1>
+        <p id="vres-artist">ARTIST</p>
+      </div>
+
+      <div class="results-main-grid">
+        <div class="res-big-stats">
+          <div class="res-score" id="vres-score">0</div>
+          <div class="res-pct-circle">
+            <span id="vres-pct">100%</span>
+            <small>PITCH ACCURACY</small>
+          </div>
+        </div>
+
+        <div class="res-detail-grid">
+          <div class="res-stat-item"><span>AWESOME PHRASES</span><strong id="vres-phrases">0 / 0</strong></div>
+          <div class="res-stat-item"><span>BEST STREAK</span><strong id="vres-streak">0</strong></div>
+          <div class="res-stat-item"><span>GOLDEN NOTES</span><strong id="vres-golden">0 / 0</strong></div>
+        </div>
+      </div>
+
+      <div class="results-actions">
+        <button id="vres-replay" class="gh-stamp-btn large">SING ENCORE</button>
+        <button id="vres-library" class="gh-stamp-btn large primary">BACK TO SETLIST</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== MODAL: MIC & VOCAL MIXER ==================== -->
+  <div id="vmodal-settings" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-window">
+      <div class="modal-header">
+        <div>
+          <h2>MICROPHONE &amp; STAGE MIXER</h2>
+          <p class="modal-sub">SELECT INPUT DEVICE, SENSITIVITY GATE &amp; MIC LATENCY OFFSET.</p>
+        </div>
+        <button id="vbtn-close-settings" class="modal-close-btn">X</button>
+      </div>
+
+      <div class="settings-grid">
+        <div class="setting-block">
+          <div class="setting-head">
+            <label for="mic-device-select">MICROPHONE INPUT DEVICE</label>
+          </div>
+          <div class="pause-sec-row">
+            <select id="mic-device-select" class="gh-select full">
+              <option value="">DEFAULT SYSTEM MICROPHONE</option>
+            </select>
+            <button type="button" id="vbtn-test-mic" class="gh-stamp-btn">CONNECT</button>
+          </div>
+        </div>
+
+        <div class="setting-block">
+          <div class="setting-head">
+            <label for="vopt-gate">MIC NOISE GATE (IGNORE ROOM NOISE)</label>
+            <strong id="vval-gate">12%</strong>
+          </div>
+          <input type="range" id="vopt-gate" min="2" max="45" step="1" value="12" />
+        </div>
+
+        <div class="setting-block">
+          <div class="setting-head">
+            <label for="vopt-offset">MIC / AUDIO SYNC OFFSET</label>
+            <strong id="vval-offset">0 ms</strong>
+          </div>
+          <input type="range" id="vopt-offset" min="-250" max="250" step="5" value="0" />
+        </div>
+
+        <div class="setting-block two-sliders">
+          <div>
+            <div class="setting-head">
+              <label for="vopt-master">BACKING MUSIC</label>
+              <strong id="vval-master">85%</strong>
+            </div>
+            <input type="range" id="vopt-master" min="0" max="100" step="5" value="85" />
+          </div>
+          <div>
+            <div class="setting-head">
+              <label for="vopt-sfx">STAGE &amp; CROWD FX</label>
+              <strong id="vval-sfx">55%</strong>
+            </div>
+            <input type="range" id="vopt-sfx" min="0" max="100" step="5" value="55" />
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <button id="vbtn-done-settings" class="gh-stamp-btn primary">DONE</button>
+      </div>
+    </div>
+  </div>
+
+  <script defer src="js/audio.js"></script>
+  <script defer src="js/chart-parser.js"></script>
+  <script defer src="js/sng-loader.js"></script>
+  <script defer src="js/vocals.js"></script>
+</body>
+</html>

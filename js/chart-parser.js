@@ -617,6 +617,7 @@
     return {
       metadata,
       tracks,
+      vocals: synthesizeFallbackVocalsFromLyrics(lyrics, tracks.guitar),
       beatLines,
       sections: practiceSections,
       lyrics,
@@ -811,6 +812,7 @@
     const tempoMap = buildTempoMap(resolution, bpmEvents, []);
     const practiceSections = [];
     const lyrics = [];
+    let vocalTracks = null;
     const tracks = {};
     let maxTick = 0;
 
@@ -845,33 +847,56 @@
       }
 
       if (trk.name === 'PART VOCALS') {
-        // Pair MIDI phrase markers (pitch 105 / 106) with exact syllable timestamps!
+        // Pair MIDI phrase markers (pitch 105 / 106), Star/Golden phrases (116),
+        // pitched vocal melody tubes (pitches 36..84), and syllable lyric meta events!
         const phraseSpans = [];
-        const openPhrase = new Map();
+        const goldenSpans = [];
+        const vocalNoteSpans = [];
+        const openByPitch = new Map();
         const lyricMeta = [];
 
         for (const ev of trk.events) {
-          if (ev.kind === 'on' && (ev.pitch === 105 || ev.pitch === 106)) {
-            if (!openPhrase.has(ev.pitch)) openPhrase.set(ev.pitch, ev.tick);
-          } else if (ev.kind === 'off' && (ev.pitch === 105 || ev.pitch === 106)) {
-            if (openPhrase.has(ev.pitch)) {
-              const st = openPhrase.get(ev.pitch);
-              openPhrase.delete(ev.pitch);
-              phraseSpans.push({
-                startSec: tempoMap.tickToSec(st) + totalOffsetSec,
-                endSec: tempoMap.tickToSec(Math.max(st, ev.tick)) + totalOffsetSec
-              });
+          if (ev.tick > maxTick) maxTick = ev.tick;
+          if (ev.kind === 'on') {
+            if (!openByPitch.has(ev.pitch)) openByPitch.set(ev.pitch, ev.tick);
+          } else if (ev.kind === 'off') {
+            if (openByPitch.has(ev.pitch)) {
+              const st = openByPitch.get(ev.pitch);
+              openByPitch.delete(ev.pitch);
+              const en = Math.max(st, ev.tick);
+              if (ev.pitch === 105 || ev.pitch === 106) {
+                phraseSpans.push({
+                  startTick: st,
+                  endTick: en,
+                  startSec: tempoMap.tickToSec(st) + totalOffsetSec,
+                  endSec: tempoMap.tickToSec(en) + totalOffsetSec
+                });
+              } else if (ev.pitch === 116) {
+                goldenSpans.push({ startTick: st, endTick: en });
+              } else if (ev.pitch >= 36 && ev.pitch <= 84) {
+                vocalNoteSpans.push({
+                  pitch: ev.pitch,
+                  startTick: st,
+                  endTick: en,
+                  startTime: tempoMap.tickToSec(st) + totalOffsetSec,
+                  endTime: tempoMap.tickToSec(en) + totalOffsetSec
+                });
+              }
             }
           } else if (ev.kind === 'text' && !ev.text.startsWith('[')) {
             lyricMeta.push({
+              tick: ev.tick,
               time: tempoMap.tickToSec(ev.tick) + totalOffsetSec,
               raw: ev.text
             });
           }
         }
 
+        phraseSpans.sort((a, b) => a.startSec - b.startSec);
+        vocalNoteSpans.sort((a, b) => a.startTick - b.startTick);
+        lyricMeta.sort((a, b) => a.tick - b.tick);
+
         if (phraseSpans.length > 0) {
-          phraseSpans.sort((a, b) => a.startSec - b.startSec);
           for (const sp of phraseSpans) {
             const matching = lyricMeta.filter((m) => m.time >= sp.startSec - 0.04 && m.time <= sp.endSec + 0.04);
             const built = buildLyricPhraseObject(matching, sp.startSec, sp.endSec);
@@ -891,6 +916,11 @@
             const built = buildLyricPhraseObject(bucket, bucket[0].time, null);
             if (built) lyrics.push(built);
           }
+        }
+
+        // Build playable SingStar / UltraStar pitched vocal notes if pitches 36..84 exist!
+        if (vocalNoteSpans.length > 0) {
+          vocalTracks = buildPlayableVocalsFromMidi(vocalNoteSpans, lyricMeta, phraseSpans, goldenSpans);
         }
         continue;
       }
@@ -1031,10 +1061,277 @@
         offsetSec: 0
       },
       tracks,
+      vocals: vocalTracks,
       beatLines,
       sections: practiceSections,
       lyrics,
       availableTracks: summarizeAvailableTracks(tracks)
+    };
+  }
+
+  /**
+   * Pair MIDI vocal note tubes (36..84) with lyric syllables, talkie markers (#/^),
+   * melisma slides (+), golden phrases (116), and SingStar/RockBand phrase buckets (105/106)
+   */
+  function buildPlayableVocalsFromMidi(vocalNoteSpans, lyricMeta, phraseSpans, goldenSpans) {
+    const notes = [];
+    let metaCursor = 0;
+    let prevJoined = false;
+
+    const isGoldenTick = (tick) => {
+      for (const g of goldenSpans) {
+        if (tick >= g.startTick && tick < g.endTick) return true;
+      }
+      return false;
+    };
+
+    for (let i = 0; i < vocalNoteSpans.length; i++) {
+      const vn = vocalNoteSpans[i];
+      // Find closest lyric event around vn.startTick
+      let rawLyric = '';
+      while (metaCursor < lyricMeta.length && lyricMeta[metaCursor].tick < vn.startTick - 12) {
+        metaCursor++;
+      }
+      if (metaCursor < lyricMeta.length && Math.abs(lyricMeta[metaCursor].tick - vn.startTick) <= 24) {
+        rawLyric = lyricMeta[metaCursor].raw.trim();
+        metaCursor++;
+      }
+
+      const isSlide = rawLyric === '+';
+      const isTalkie = /[# ^]$/.test(rawLyric) || rawLyric.includes('#') || rawLyric.includes('^');
+      let clean = rawLyric.replace(/[+#^%$§]/g, '').replace(/=/g, '-').trim();
+      const joinsNext = clean.endsWith('-') && clean.length > 1;
+      if (joinsNext) clean = clean.slice(0, -1);
+
+      const spaceBefore = notes.length > 0 && !prevJoined && !isSlide;
+      if (!isSlide) prevJoined = joinsNext;
+
+      notes.push({
+        id: i,
+        startTime: vn.startTime,
+        endTime: Math.max(vn.startTime + 0.05, vn.endTime),
+        duration: Math.max(0.05, vn.endTime - vn.startTime),
+        pitch: vn.pitch,
+        lyric: isSlide ? '' : clean,
+        spaceBefore,
+        isSlide,
+        isTalkie,
+        isGolden: isGoldenTick(vn.startTick),
+        phraseIdx: 0
+      });
+    }
+
+    // Assign notes into vocal scoring phrases
+    const phrases = [];
+    if (phraseSpans.length > 0) {
+      for (const sp of phraseSpans) {
+        const pNotes = notes.filter((n) => n.startTime >= sp.startSec - 0.05 && n.startTime < sp.endSec + 0.05);
+        if (pNotes.length > 0) {
+          const pIdx = phrases.length;
+          let sumPitch = 0;
+          let pitchedCount = 0;
+          for (const n of pNotes) {
+            n.phraseIdx = pIdx;
+            if (!n.isTalkie) { sumPitch += n.pitch; pitchedCount++; }
+          }
+          phrases.push({
+            id: pIdx,
+            startTime: Math.min(sp.startSec, pNotes[0].startTime),
+            endTime: Math.max(sp.endSec, pNotes[pNotes.length - 1].endTime),
+            noteIds: pNotes.map((n) => n.id),
+            centerPitch: pitchedCount > 0 ? Math.round(sumPitch / pitchedCount) : 60
+          });
+        }
+      }
+    }
+
+    if (phrases.length === 0 && notes.length > 0) {
+      // Group automatically by pauses > 1.5s or every 10 notes
+      let bucket = [];
+      const flush = () => {
+        if (!bucket.length) return;
+        const pIdx = phrases.length;
+        let sumP = 0, cntP = 0;
+        for (const n of bucket) {
+          n.phraseIdx = pIdx;
+          if (!n.isTalkie) { sumP += n.pitch; cntP++; }
+        }
+        phrases.push({
+          id: pIdx,
+          startTime: bucket[0].startTime,
+          endTime: bucket[bucket.length - 1].endTime,
+          noteIds: bucket.map((n) => n.id),
+          centerPitch: cntP > 0 ? Math.round(sumP / cntP) : 60
+        });
+        bucket = [];
+      };
+      for (const n of notes) {
+        if (bucket.length > 0 && (n.startTime - bucket[bucket.length - 1].endTime > 1.4 || bucket.length >= 12)) {
+          flush();
+        }
+        bucket.push(n);
+      }
+      flush();
+    }
+
+    let minPitch = 84;
+    let maxPitch = 36;
+    for (const n of notes) {
+      if (!n.isTalkie) {
+        if (n.pitch < minPitch) minPitch = n.pitch;
+        if (n.pitch > maxPitch) maxPitch = n.pitch;
+      }
+    }
+    if (minPitch > maxPitch) { minPitch = 48; maxPitch = 72; }
+
+    return { notes, phrases, minPitch, maxPitch };
+  }
+
+  /**
+   * Native UltraStar Deluxe (.txt) Karaoke File Parser!
+   * Supports #TITLE, #ARTIST, #BPM, #GAP, ':' normal, '*' golden, 'F'/'R' rap/freestyle, '-' phrase break
+   */
+  function parseUltraStarTxt(text) {
+    const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/);
+    const headers = {};
+    const rawEvents = [];
+
+    for (const rawLine of lines) {
+      const line = rawLine.trim();
+      if (!line) continue;
+      if (line.startsWith('#')) {
+        const colon = line.indexOf(':');
+        if (colon > 1) {
+          const k = line.slice(1, colon).trim().toUpperCase();
+          const v = line.slice(colon + 1).trim();
+          headers[k] = v;
+        }
+        continue;
+      }
+      if (line === 'E') break;
+
+      const type = line[0];
+      if (type === '-' || type === ':' || type === '*' || type === 'F' || type === 'R' || type === 'G') {
+        const rest = rawLine.replace(/^\s*[-:*FRG]\s/, '');
+        if (type === '-') {
+          const parts = rest.trim().split(/\s+/);
+          rawEvents.push({ kind: 'break', beat: parseInt(parts[0], 10) || 0 });
+        } else {
+          const m = rawLine.match(/^\s*([:*FRG])\s+(-?\d+)\s+(\d+)\s+(-?\d+)\s?(.*)$/);
+          if (m) {
+            rawEvents.push({
+              kind: 'note',
+              noteType: m[1],
+              beat: parseInt(m[2], 10),
+              len: Math.max(1, parseInt(m[3], 10)),
+              pitch: parseInt(m[4], 10),
+              text: m[5] || ''
+            });
+          }
+        }
+      }
+    }
+
+    const bpm = parseFloat((headers.BPM || '120').replace(',', '.')) || 120;
+    const gapSec = (parseFloat((headers.GAP || '0').replace(',', '.')) || 0) / 1000;
+    // UltraStar beat unit is 1/4th of a quarter-note! => beatDuration = 60 / (bpm * 4) = 15 / bpm
+    const beatToSec = (b) => gapSec + (b * 15) / bpm;
+
+    const notes = [];
+    const phrases = [];
+    const lyrics = [];
+    let curBucket = [];
+
+    const flushPhrase = () => {
+      if (!curBucket.length) return;
+      const pIdx = phrases.length;
+      let sumP = 0, cntP = 0;
+      const lyrTokens = [];
+      let plain = '';
+
+      for (const n of curBucket) {
+        n.phraseIdx = pIdx;
+        if (!n.isTalkie) { sumP += n.pitch; cntP++; }
+        if (n.lyric) {
+          lyrTokens.push({ time: n.startTime, text: n.lyric, spaceBefore: n.spaceBefore });
+          plain += (n.spaceBefore ? ' ' : '') + n.lyric;
+        }
+      }
+
+      const startT = curBucket[0].startTime;
+      const endT = curBucket[curBucket.length - 1].endTime;
+      phrases.push({
+        id: pIdx,
+        startTime: startT,
+        endTime: endT,
+        noteIds: curBucket.map((n) => n.id),
+        centerPitch: cntP > 0 ? Math.round(sumP / cntP) : 60
+      });
+      if (lyrTokens.length) {
+        lyrics.push({ time: startT, endTime: endT, text: plain, tokens: lyrTokens });
+      }
+      curBucket = [];
+    };
+
+    for (const ev of rawEvents) {
+      if (ev.kind === 'break') {
+        flushPhrase();
+        continue;
+      }
+      // UltraStar pitch 0 corresponds to C4 (MIDI 60)
+      let midiPitch = ev.pitch + 60;
+      while (midiPitch < 36) midiPitch += 12;
+      while (midiPitch > 84) midiPitch -= 12;
+
+      const rawTxt = ev.text;
+      const hasLeadingSpace = rawTxt.startsWith(' ') || curBucket.length === 0;
+      const cleanTxt = rawTxt.trim();
+      const isSlide = cleanTxt === '~' || cleanTxt === '+';
+
+      const noteObj = {
+        id: notes.length,
+        startTime: beatToSec(ev.beat),
+        endTime: beatToSec(ev.beat + ev.len),
+        duration: Math.max(0.05, (ev.len * 15) / bpm),
+        pitch: midiPitch,
+        lyric: isSlide ? '' : cleanTxt,
+        spaceBefore: curBucket.length > 0 && hasLeadingSpace && !isSlide,
+        isSlide,
+        isTalkie: ev.noteType === 'F' || ev.noteType === 'R',
+        isGolden: ev.noteType === '*' || ev.noteType === 'G',
+        phraseIdx: 0
+      };
+      notes.push(noteObj);
+      curBucket.push(noteObj);
+    }
+    flushPhrase();
+
+    let minPitch = 84, maxPitch = 36;
+    for (const n of notes) {
+      if (!n.isTalkie) {
+        if (n.pitch < minPitch) minPitch = n.pitch;
+        if (n.pitch > maxPitch) maxPitch = n.pitch;
+      }
+    }
+    if (minPitch > maxPitch) { minPitch = 48; maxPitch = 72; }
+
+    return {
+      metadata: {
+        name: headers.TITLE || 'UltraStar Track',
+        artist: headers.ARTIST || 'Unknown Artist',
+        charter: headers.CREATOR || 'UltraStar',
+        album: headers.EDITION || 'UltraStar Karaoke',
+        year: headers.YEAR || '—',
+        genre: headers.GENRE || 'Karaoke',
+        resolution: 192,
+        offsetSec: 0
+      },
+      tracks: {},
+      vocals: { notes, phrases, minPitch, maxPitch },
+      beatLines: [],
+      sections: [],
+      lyrics,
+      availableTracks: []
     };
   }
 
@@ -1066,10 +1363,80 @@
     return out;
   }
 
+  /**
+   * Synthesize pitched vocal track from .chart lyrics + guitar contours when a song only has .chart lyrics
+   */
+  function synthesizeFallbackVocalsFromLyrics(lyrics, guitarTrack) {
+    if (!lyrics || !lyrics.length) return null;
+    const gNotes = guitarTrack?.expert?.notes || guitarTrack?.hard?.notes || [];
+    const scale = [60, 62, 64, 65, 67, 69, 71, 72];
+    const vNotes = [];
+    const phrases = [];
+
+    lyrics.forEach((ph, pIdx) => {
+      const toks = ph.tokens || [];
+      if (!toks.length) return;
+      const pNoteIds = [];
+      let sumP = 0;
+
+      for (let i = 0; i < toks.length; i++) {
+        const tok = toks[i];
+        const nextTime = i + 1 < toks.length ? toks[i + 1].time : ph.endTime;
+        const dur = Math.max(0.12, Math.min(1.6, (nextTime - tok.time) * 0.88));
+
+        // Anchor melody contour to nearest guitar note lane if present
+        let laneHint = (pIdx * 2 + i) % scale.length;
+        if (gNotes.length) {
+          let lo = 0, hi = gNotes.length - 1;
+          while (lo <= hi) {
+            const mid = (lo + hi) >> 1;
+            if (gNotes[mid].time <= tok.time) lo = mid + 1;
+            else hi = mid - 1;
+          }
+          const near = gNotes[Math.max(0, hi)];
+          if (near && !near.isOpen) laneHint = near.lanes[0] + (pIdx % 3);
+        }
+        const pitch = scale[laneHint % scale.length];
+        sumP += pitch;
+
+        const id = vNotes.length;
+        vNotes.push({
+          id,
+          startTime: tok.time,
+          endTime: tok.time + dur,
+          duration: dur,
+          pitch,
+          lyric: tok.text,
+          spaceBefore: tok.spaceBefore,
+          isSlide: false,
+          isTalkie: false,
+          isGolden: pIdx % 4 === 3,
+          phraseIdx: pIdx
+        });
+        pNoteIds.push(id);
+      }
+
+      if (pNoteIds.length) {
+        phrases.push({
+          id: phrases.length,
+          startTime: vNotes[pNoteIds[0]].startTime,
+          endTime: vNotes[pNoteIds[pNoteIds.length - 1]].endTime,
+          noteIds: pNoteIds,
+          centerPitch: Math.round(sumP / pNoteIds.length)
+        });
+      }
+    });
+
+    if (!vNotes.length) return null;
+    return { notes: vNotes, phrases, minPitch: 58, maxPitch: 74, isEstimated: true };
+  }
+
   window.ChartParser = {
     parseChartAuto,
     parseDotChartText,
     parseMidiBytes,
+    parseUltraStarTxt,
+    synthesizeFallbackVocalsFromLyrics,
     INSTRUMENT_LABELS,
     DIFFICULTY_LABELS
   };
