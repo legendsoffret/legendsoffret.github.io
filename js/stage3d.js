@@ -16,11 +16,11 @@
 (function () {
   'use strict';
 
-  const STORAGE_KEY = 'webhero_stage3d_v1';
+  const STORAGE_KEY = 'webhero_stage3d_v2';
   const CAM_MODES_AUTO = ['STAGE', 'GUITAR', 'VOCALS', 'DRUMS', 'BASS', 'DUO', 'ARENA'];
   const CAM_CYCLE_ORDER = ['AUTO', 'GUITAR', 'VOCALS', 'DRUMS', 'BASS', 'SOLO', 'STAGE'];
 
-  let prefs = { enabled: true, dimPct: 28 };
+  let prefs = { enabled: false, dimPct: 28 };
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
     if (saved && typeof saved === 'object') {
@@ -107,17 +107,24 @@
     hihatHit: 0,
     tomHitL: 0,
     tomHitR: 0,
+    floorTomHit: 0,
+    rideHit: 0,
     crashL: 0,
     crashR: 0,
     crashOscL: 0,
     crashOscR: 0,
+    crashToggle: 0,
+    drumTargetL: 'snare',
+    drumTargetR: 'hihat',
     guitarStrum: 0,
-    guitarFretTarget: 0.45,
-    guitarFretSmooth: 0.45,
+    guitarStrumDir: 1,
+    guitarFretTarget: 0.35,
+    guitarFretSmooth: 0.35,
     guitarTilt: 0,
     bassPluck: 0,
-    bassFretTarget: 0.35,
-    bassFretSmooth: 0.35,
+    bassPluckDir: 1,
+    bassFretTarget: 0.30,
+    bassFretSmooth: 0.30,
     vocalOpen: 0,
     vocalPitchNorm: 0.5,
     vocalActiveSmooth: 0,
@@ -128,6 +135,7 @@
     bpmEst: 124,
     lastFallbackBeatAt: -10,
     lastFallbackSnareAt: -10,
+    lastFallbackHatAt: -10,
     lastVocalActiveAt: -10,
     vocalSilentBeforeEnter: true,
     camOverride: 'AUTO',
@@ -139,11 +147,25 @@
     lastColorPhase: 0
   };
 
-  // Pre-allocated math helpers
+  // Pre-allocated math helpers & 2-bone IK scratch objects (zero per-frame allocs)
   let tmpPos = null;
   let tmpLook = null;
   let tmpColor = null;
   let tmpMat = null;
+  let ikDown = null;
+  let ikShoulderPos = null;
+  let ikDiff = null;
+  let ikDir = null;
+  let ikPoleVec = null;
+  let ikBend = null;
+  let ikElbowPos = null;
+  let ikUpperDir = null;
+  let ikForeDir = null;
+  let ikInvQuat = null;
+  let ikFallbackPole = null;
+  let ikWorldPt = null;
+  let ikTarget = null;
+  let ikPole = null;
   let lastHueTarget = 0;
 
   // Authentic PS2 Concert Camera Presets (Hard-Cut Framing)
@@ -923,10 +945,11 @@
       hand.position.set(0, -0.29, 0);
       elbow.add(hand);
 
-      return { shoulder, elbow, hand };
+      return { shoulder, elbow, hand, side };
     };
-    const armL = makeArm(-1);
-    const armR = makeArm(1);
+    // Anatomically correct when facing +Z: +X is character's LEFT arm, -X is character's RIGHT arm
+    const armL = makeArm(1);
+    const armR = makeArm(-1);
 
     return { root, hips, torso, headPivot, jawPivot, armL, armR, legL, legR };
   }
@@ -992,42 +1015,42 @@
     kickSkin.position.set(0, 0, 0.316);
     kickGroup.add(kickSkin);
 
-    // Snare Drum on chrome stand
+    // Snare Drum on chrome stand (drummer's LEFT side = +X when facing +Z)
     const snareStand = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.68, 6), chromeMat);
-    snareStand.position.set(-0.36, 0.34, -0.10);
+    snareStand.position.set(0.34, 0.34, -0.10);
     kit.add(snareStand);
     const snareDrum = makeOutlined(new THREE.CylinderGeometry(0.22, 0.22, 0.16, 12), chromeMat, 1.04);
-    snareDrum.position.set(-0.36, 0.72, -0.10);
+    snareDrum.position.set(0.34, 0.72, -0.10);
     kit.add(snareDrum);
     const snareHead = new THREE.Mesh(new THREE.CircleGeometry(0.20, 12), headMat);
     snareHead.rotation.x = -Math.PI / 2;
-    snareHead.position.set(-0.36, 0.805, -0.10);
+    snareHead.position.set(0.34, 0.805, -0.10);
     kit.add(snareHead);
 
-    // Twin Rack Toms
+    // Twin Rack Toms (High Tom on drummer's left +X, Mid Tom on drummer's right -X)
     const tomL = makeOutlined(new THREE.CylinderGeometry(0.18, 0.18, 0.24, 12), shellMat, 1.04);
-    tomL.position.set(-0.22, 1.15, 0.18);
+    tomL.position.set(0.20, 1.15, 0.18);
     tomL.rotation.x = -0.35;
     kit.add(tomL);
     const tomR = makeOutlined(new THREE.CylinderGeometry(0.20, 0.20, 0.26, 12), shellMat, 1.04);
-    tomR.position.set(0.22, 1.13, 0.18);
+    tomR.position.set(-0.22, 1.13, 0.18);
     tomR.rotation.x = -0.35;
     kit.add(tomR);
 
-    // Floor Tom
+    // Floor Tom (drummer's RIGHT side = -X)
     const floorTom = makeOutlined(new THREE.CylinderGeometry(0.28, 0.28, 0.44, 12), shellMat, 1.04);
-    floorTom.position.set(0.62, 0.56, -0.12);
+    floorTom.position.set(-0.60, 0.56, -0.12);
     kit.add(floorTom);
 
-    // Hi-Hat Stand + Discs
+    // Hi-Hat Stand + Discs (drummer's far LEFT = +X)
     const hhStand = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 1.05, 6), chromeMat);
-    hhStand.position.set(-0.78, 0.52, 0.08);
+    hhStand.position.set(0.74, 0.52, 0.08);
     kit.add(hhStand);
     const hhDisc = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.22, 0.025, 14), cymbalMat);
-    hhDisc.position.set(-0.78, 1.04, 0.08);
+    hhDisc.position.set(0.74, 1.04, 0.08);
     kit.add(hhDisc);
 
-    // Left & Right Overhead Crash Cymbals on Spring-Tilt Pivots
+    // Left (Crash) & Right (Ride / Crash) Overhead Cymbals on Spring-Tilt Pivots
     const makeCrash = (x, y, z, r) => {
       const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.022, y, 6), chromeMat);
       pole.position.set(x, y * 0.5, z);
@@ -1040,15 +1063,15 @@
       kit.add(pivot);
       return pivot;
     };
-    const crashLPivot = makeCrash(-0.76, 1.66, 0.42, 0.34);
-    const crashRPivot = makeCrash(0.84, 1.62, 0.32, 0.38);
+    const crashLPivot = makeCrash(0.76, 1.62, 0.40, 0.34);
+    const crashRPivot = makeCrash(-0.82, 1.56, 0.30, 0.38);
 
     // Drum Throne (seat)
     const throne = makeOutlined(new THREE.CylinderGeometry(0.22, 0.22, 0.08, 10), toonMat(0x161212), 1.04);
     throne.position.set(0, 0.58, -0.58);
     kit.add(throne);
 
-    return { kit, kickGroup, snareHead, tomL, tomR, hhDisc, crashLPivot, crashRPivot };
+    return { kit, kickGroup, snareHead, tomL, tomR, floorTom, hhDisc, crashLPivot, crashRPivot };
   }
 
   function buildStageScene() {
@@ -1220,9 +1243,15 @@
     });
     gChar.root.position.set(2.15, 0, -0.25);
     gChar.root.rotation.y = -0.34;
+    // Leather guitar strap diagonally across torso
+    const gStrapFront = makeOutlined(new THREE.BoxGeometry(0.055, 0.62, 0.025), toonMat(0x120e0d), 1.04);
+    gStrapFront.position.set(0.06, 0.30, 0.205);
+    gStrapFront.rotation.z = -0.62;
+    gChar.torso.add(gStrapFront);
     const gPivot = new THREE.Group();
-    gPivot.position.set(0.06, 0.14, 0.24);
-    gPivot.rotation.set(0.06, 0.10, 0.92); // Neck pointing across left shoulder
+    // Right-handed guitar worn across right hip (-X), neck extending to character's LEFT (+X) and angled upward!
+    gPivot.position.set(-0.08, 0.14, 0.255);
+    gPivot.rotation.set(0.05, 0.16, -1.16);
     const gMesh = buildFlyingVGuitar(0xb8161a, 0xeadcc0);
     gPivot.add(gMesh);
     gChar.torso.add(gPivot);
@@ -1304,9 +1333,14 @@
     });
     bChar.root.position.set(-2.25, 0, -0.35);
     bChar.root.rotation.y = 0.36;
+    const bStrapFront = makeOutlined(new THREE.BoxGeometry(0.055, 0.62, 0.025), toonMat(0x100c0d), 1.04);
+    bStrapFront.position.set(0.06, 0.30, 0.205);
+    bStrapFront.rotation.z = -0.62;
+    bChar.torso.add(bStrapFront);
     const bPivot = new THREE.Group();
-    bPivot.position.set(0.04, 0.12, 0.24);
-    bPivot.rotation.set(0.06, 0.08, 0.86);
+    // Right-handed bass worn across right hip (-X), neck extending to character's LEFT (+X) and angled upward!
+    bPivot.position.set(-0.09, 0.12, 0.255);
+    bPivot.rotation.set(0.05, 0.16, -1.14);
     bPivot.add(buildThunderbirdBass());
     bChar.torso.add(bPivot);
     scene.add(bChar.root);
@@ -1377,6 +1411,20 @@
       tmpLook = new THREE.Vector3();
       tmpColor = new THREE.Color();
       tmpMat = new THREE.Matrix4();
+      ikDown = new THREE.Vector3(0, -1, 0);
+      ikShoulderPos = new THREE.Vector3();
+      ikDiff = new THREE.Vector3();
+      ikDir = new THREE.Vector3();
+      ikPoleVec = new THREE.Vector3();
+      ikBend = new THREE.Vector3();
+      ikElbowPos = new THREE.Vector3();
+      ikUpperDir = new THREE.Vector3();
+      ikForeDir = new THREE.Vector3();
+      ikInvQuat = new THREE.Quaternion();
+      ikFallbackPole = new THREE.Vector3(0, 0, 1);
+      ikWorldPt = new THREE.Vector3();
+      ikTarget = new THREE.Vector3();
+      ikPole = new THREE.Vector3();
       dummyObj.obj = new THREE.Object3D();
 
       buildStageScene();
@@ -1776,29 +1824,71 @@
       anim.beatPhase = ((songTime / beatSec) % 1 + 1) % 1;
     }
 
-    // --- 1. Trigger Real Chart Drum Hits (or Audio-Synced Fallback) ---
+    // --- 1. Trigger Real Chart Drum Hits (Strict 1-to-1 Per-Drum Part, Pro Drums Aware!) ---
     if (songData.drumHits.length > 0) {
       while (drumCursor < songData.drumHits.length && songData.drumHits[drumCursor].t <= songTime + 0.015) {
         const hit = songData.drumHits[drumCursor];
         if (songTime - hit.t <= 0.14) {
-          if (hit.lane === 0) anim.kickPulse = 1.0;
-          else if (hit.lane === 1) anim.snareHit = 1.0;
-          else if (hit.lane === 2) { anim.hihatHit = 1.0; anim.tomHitL = 0.65; }
-          else if (hit.lane === 3) { anim.tomHitR = 0.9; anim.crashR = 0.55; anim.crashOscR = 0.45; }
-          else if (hit.lane === 4) { anim.crashL = 1.0; anim.crashR = 0.9; anim.crashOscL = 0.85; anim.crashOscR = 0.72; }
+          if (hit.lane === 0) {
+            // KICK ONLY (foot pedal stomp, zero arm trigger)
+            anim.kickPulse = 1.0;
+          } else if (hit.lane === 1) {
+            // SNARE ONLY (left hand stick strike)
+            anim.snareHit = 1.0;
+            anim.drumTargetL = 'snare';
+          } else if (hit.lane === 2) {
+            // YELLOW: High Tom if Pro Drum tom flag, else Hi-Hat ONLY
+            if (hit.tom) {
+              anim.tomHitL = 1.0;
+              anim.drumTargetL = 'tomL';
+            } else {
+              anim.hihatHit = 1.0;
+              anim.drumTargetR = 'hihat';
+            }
+          } else if (hit.lane === 3) {
+            // BLUE: Mid Tom if Pro Drum tom flag, else Ride Cymbal ONLY
+            if (hit.tom) {
+              anim.tomHitR = 1.0;
+              anim.drumTargetR = 'tomR';
+            } else {
+              anim.rideHit = 1.0;
+              anim.crashOscR = 0.42;
+              anim.drumTargetR = 'ride';
+            }
+          } else if (hit.lane === 4) {
+            // GREEN: Floor Tom if Pro Drum tom flag, else SINGLE Crash Cymbal alternating L/R
+            if (hit.tom) {
+              anim.floorTomHit = 1.0;
+              anim.drumTargetR = 'floorTom';
+            } else {
+              anim.crashToggle = 1 - anim.crashToggle;
+              if (anim.crashToggle === 0) {
+                anim.crashL = 1.0;
+                anim.crashOscL = 0.85;
+                anim.drumTargetL = 'crashL';
+              } else {
+                anim.crashR = 1.0;
+                anim.crashOscR = 0.85;
+                anim.drumTargetR = 'crashR';
+              }
+            }
+          }
         }
         drumCursor++;
       }
     } else {
-      // Uncharted drums fallback driven by real audio kick/mid transients & beat
-      if ((energy.kick > 0.44 || (anim.beatPhase < 0.09 && energy.rms > 0.16)) && songTime - anim.lastFallbackBeatAt > 0.24) {
-        anim.kickPulse = Math.max(anim.kickPulse, 0.85);
+      // Uncharted drums fallback: separate Kick (1/3), Snare (2/4), and Hi-Hat (8ths) — never all at once!
+      if (energy.kick > 0.45 && songTime - anim.lastFallbackBeatAt > 0.36) {
+        anim.kickPulse = 0.92;
         anim.lastFallbackBeatAt = songTime;
-      }
-      if ((energy.mid > 0.48 || (anim.beatPhase > 0.48 && anim.beatPhase < 0.58 && energy.rms > 0.16)) && songTime - anim.lastFallbackSnareAt > 0.28) {
-        anim.snareHit = Math.max(anim.snareHit, 0.82);
-        anim.hihatHit = 0.65;
+      } else if (anim.beatPhase > 0.46 && anim.beatPhase < 0.56 && energy.mid > 0.25 && songTime - anim.lastFallbackSnareAt > 0.42) {
+        anim.snareHit = 0.9;
+        anim.drumTargetL = 'snare';
         anim.lastFallbackSnareAt = songTime;
+      } else if (energy.high > 0.28 && songTime - anim.lastFallbackHatAt > 0.22) {
+        anim.hihatHit = 0.72;
+        anim.drumTargetR = 'hihat';
+        anim.lastFallbackHatAt = songTime;
       }
     }
 
@@ -1808,13 +1898,15 @@
         const gn = songData.guitarNotes[guitarCursor];
         if (songTime - gn.time <= 0.18) {
           anim.guitarStrum = 1.0;
+          anim.guitarStrumDir = -anim.guitarStrumDir;
           const lane = (gn.lanes && gn.lanes[0] !== undefined && gn.lanes[0] <= 4) ? gn.lanes[0] : 2;
           anim.guitarFretTarget = lane / 4;
         }
         guitarCursor++;
       }
-    } else if (energy.mid > 0.36 && Math.random() < 0.12) {
-      anim.guitarStrum = 0.8;
+    } else if (energy.mid > 0.42 && songTime - anim.lastFallbackSnareAt < 0.05) {
+      anim.guitarStrum = 0.72;
+      anim.guitarStrumDir = -anim.guitarStrumDir;
     }
 
     // Override guitarist's left fretting hand with the player's actual held fret in Legends of Fret!
@@ -1830,13 +1922,15 @@
         const bn = songData.bassNotes[bassCursor];
         if (songTime - bn.time <= 0.18) {
           anim.bassPluck = 1.0;
+          anim.bassPluckDir = -anim.bassPluckDir;
           const lane = (bn.lanes && bn.lanes[0] !== undefined && bn.lanes[0] <= 4) ? bn.lanes[0] : 1;
           anim.bassFretTarget = lane / 4;
         }
         bassCursor++;
       }
-    } else if (energy.bass > 0.38) {
-      anim.bassPluck = Math.max(anim.bassPluck, 0.72);
+    } else if (energy.bass > 0.44 && songTime - anim.lastFallbackBeatAt < 0.06) {
+      anim.bassPluck = 0.72;
+      anim.bassPluckDir = -anim.bassPluckDir;
     }
 
     // --- 4. Vocalist Intensity & Jaw Sync ---
@@ -1855,97 +1949,193 @@
 
     // Decay animation envelopes
     const decay = (v, rate) => v * Math.exp(-safeDt * rate);
-    anim.kickPulse = decay(anim.kickPulse, 10);
-    anim.snareHit = decay(anim.snareHit, 13);
+    anim.kickPulse = decay(anim.kickPulse, 11);
+    anim.snareHit = decay(anim.snareHit, 12);
     anim.hihatHit = decay(anim.hihatHit, 14);
     anim.tomHitL = decay(anim.tomHitL, 12);
     anim.tomHitR = decay(anim.tomHitR, 12);
-    anim.crashL = decay(anim.crashL, 6.5);
-    anim.crashR = decay(anim.crashR, 6.5);
+    anim.floorTomHit = decay(anim.floorTomHit, 11);
+    anim.rideHit = decay(anim.rideHit, 12);
+    anim.crashL = decay(anim.crashL, 6.2);
+    anim.crashR = decay(anim.crashR, 6.2);
     anim.crashOscL = decay(anim.crashOscL, 2.8);
     anim.crashOscR = decay(anim.crashOscR, 2.8);
     anim.guitarStrum = decay(anim.guitarStrum, 13);
-    anim.bassPluck = decay(anim.bassPluck, 10);
-    anim.guitarFretSmooth += (anim.guitarFretTarget - anim.guitarFretSmooth) * Math.min(1, safeDt * 12);
-    anim.bassFretSmooth += (anim.bassFretTarget - anim.bassFretSmooth) * Math.min(1, safeDt * 10);
-    anim.guitarTilt += ((spActive ? 0.85 : 0) - anim.guitarTilt) * Math.min(1, safeDt * 5.5);
+    anim.bassPluck = decay(anim.bassPluck, 11);
+    anim.guitarFretSmooth += (anim.guitarFretTarget - anim.guitarFretSmooth) * Math.min(1, safeDt * 14);
+    anim.bassFretSmooth += (anim.bassFretTarget - anim.bassFretSmooth) * Math.min(1, safeDt * 11);
+    anim.guitarTilt += ((spActive ? 1.0 : 0) - anim.guitarTilt) * Math.min(1, safeDt * 5.2);
 
     const bob = Math.sin(anim.beatPhase * Math.PI * 2);
     const beatBounce = Math.abs(Math.sin(anim.beatPhase * Math.PI));
 
-    // --- 5. Animate Lead Guitarist ("AXEL") ---
+    // Exact 2-bone analytical IK solver (torso-local space, zero allocations)
+    const solveArmIK = (arm, targetLocal, poleLocal) => {
+      const L1 = 0.30;
+      const L2 = 0.29;
+      ikShoulderPos.set(arm.side * 0.32, 0.48, 0);
+      ikDiff.subVectors(targetLocal, ikShoulderPos);
+      const rawDist = ikDiff.length();
+      if (rawDist < 1e-4) return;
+      const d = Math.max(0.06, Math.min(L1 + L2 - 0.004, rawDist));
+      ikDir.copy(ikDiff).multiplyScalar(1 / rawDist);
+      const cosA = Math.max(-1, Math.min(1, (L1 * L1 + d * d - L2 * L2) / (2 * L1 * d)));
+      const a = L1 * cosA;
+      const h = Math.sqrt(Math.max(0, L1 * L1 - a * a));
+      ikPoleVec.subVectors(poleLocal, ikShoulderPos);
+      ikBend.copy(ikPoleVec).addScaledVector(ikDir, -ikPoleVec.dot(ikDir));
+      if (ikBend.lengthSq() < 1e-6) {
+        ikBend.copy(ikFallbackPole).addScaledVector(ikDir, -ikFallbackPole.dot(ikDir));
+      }
+      ikBend.normalize();
+      ikElbowPos.copy(ikShoulderPos).addScaledVector(ikDir, a).addScaledVector(ikBend, h);
+      ikUpperDir.subVectors(ikElbowPos, ikShoulderPos).normalize();
+      arm.shoulder.quaternion.setFromUnitVectors(ikDown, ikUpperDir);
+      ikForeDir.subVectors(targetLocal, ikElbowPos).normalize();
+      ikInvQuat.copy(arm.shoulder.quaternion).invert();
+      ikForeDir.applyQuaternion(ikInvQuat);
+      arm.elbow.quaternion.setFromUnitVectors(ikDown, ikForeDir);
+    };
+
+    // --- 5. Animate Lead Guitarist ("AXEL") with Locked 2-Bone IK ---
     if (guitarist) {
-      const intense = soloActive || spActive ? 1.5 : 1.0;
-      guitarist.hips.position.y = 0.94 - beatBounce * 0.045 * intense - (soloActive ? 0.05 : 0);
-      guitarist.torso.rotation.x = 0.14 + bob * 0.09 * intense;
-      guitarist.torso.rotation.y = Math.sin(songTime * 1.15) * 0.12;
-      guitarist.headPivot.rotation.x = 0.18 + Math.sin(anim.beatPhase * Math.PI * 2 + 0.6) * 0.24 * intense;
-      guitarist.guitarPivot.rotation.z = 0.92 + anim.guitarTilt * 0.62 + bob * 0.03;
-      // Right strumming arm snaps across pickups
-      guitarist.armR.shoulder.rotation.set(-0.55, 0.25, -0.35);
-      guitarist.armR.elbow.rotation.set(-0.85 - anim.guitarStrum * 0.48, 0, -0.45);
-      // Left fretting arm slides along the neck!
-      const fPos = anim.guitarFretSmooth;
-      guitarist.armL.shoulder.rotation.set(-0.68 - fPos * 0.24, -0.42, 0.58 - fPos * 0.28);
-      guitarist.armL.elbow.rotation.set(-0.78 + fPos * 0.35, 0, 0.35);
+      const intense = soloActive || spActive ? 1.35 : 1.0;
+      guitarist.hips.position.y = 0.94 - beatBounce * 0.032 * intense - (soloActive ? 0.035 : 0);
+      guitarist.torso.rotation.x = 0.10 + bob * 0.055 * intense;
+      guitarist.torso.rotation.y = Math.sin(songTime * 0.95) * 0.09;
+      guitarist.headPivot.rotation.x = 0.14 + bob * 0.18 * intense;
+      guitarist.guitarPivot.rotation.set(0.05, 0.16, -1.16 + anim.guitarTilt * 0.82 + bob * 0.025);
+      guitarist.root.updateMatrixWorld(true);
+
+      // Left fretting hand (+X) glued directly along the Flying-V rosewood neck!
+      ikWorldPt.set(0.0, 0.28 + (1 - anim.guitarFretSmooth) * 0.56, 0.044);
+      guitarist.guitarPivot.localToWorld(ikWorldPt);
+      ikTarget.copy(ikWorldPt);
+      guitarist.torso.worldToLocal(ikTarget);
+      ikPole.set(0.65, -0.45, 0.12);
+      solveArmIK(guitarist.armL, ikTarget, ikPole);
+
+      // Right strumming hand (-X) swinging cleanly across the pickups/strings!
+      const sArc = Math.sin(anim.guitarStrum * Math.PI) * anim.guitarStrumDir * 0.095;
+      ikWorldPt.set(-0.01 + sArc, -0.04 + Math.abs(sArc) * 0.45, 0.074);
+      guitarist.guitarPivot.localToWorld(ikWorldPt);
+      ikTarget.copy(ikWorldPt);
+      guitarist.torso.worldToLocal(ikTarget);
+      ikPole.set(-0.72, -0.10, -0.22);
+      solveArmIK(guitarist.armR, ikTarget, ikPole);
     }
 
     // --- 6. Animate Lead Singer ("JOHNNY") ---
     if (vocalist) {
       const va = anim.vocalActiveSmooth;
-      vocalist.hips.position.y = 0.94 - beatBounce * 0.035;
-      vocalist.torso.rotation.x = 0.08 + va * 0.18 + bob * 0.06;
-      vocalist.headPivot.rotation.x = -0.04 + va * (0.12 - anim.vocalPitchNorm * 0.18) + bob * 0.14 * (1 - va * 0.5);
+      vocalist.hips.position.y = 0.94 - beatBounce * 0.032;
+      vocalist.torso.rotation.x = 0.06 + va * 0.16 + bob * 0.05;
+      vocalist.headPivot.rotation.x = -0.04 + va * (0.10 - anim.vocalPitchNorm * 0.16) + bob * 0.12 * (1 - va * 0.5);
       vocalist.jawPivot.rotation.x = anim.vocalOpen * 0.34;
-      vocalist.micStandPivot.rotation.x = -va * 0.15;
-      // Right arm grips the chrome mic stand when singing
-      vocalist.armR.shoulder.rotation.set(-0.95 * va - 0.18 * (1 - va), 0, -0.18);
-      vocalist.armR.elbow.rotation.set(-0.75 * va - 0.35 * (1 - va), 0, -0.25);
-      // Left arm gestures expressively or throws fist during solo!
-      if (soloActive || spActive) {
-        vocalist.armL.shoulder.rotation.set(-2.35 + bob * 0.25, 0, 0.25);
-        vocalist.armL.elbow.rotation.set(-0.45, 0, 0);
+      vocalist.micStandPivot.rotation.x = -va * 0.14;
+      vocalist.root.updateMatrixWorld(true);
+      vocalist.micStandPivot.updateMatrixWorld(true);
+
+      // Right hand (-X) grips the chrome Shure-55 stand when singing
+      if (va > 0.25) {
+        ikWorldPt.set(-0.03, 1.48, -0.01);
+        vocalist.micStandPivot.localToWorld(ikWorldPt);
+        ikTarget.copy(ikWorldPt);
+        vocalist.torso.worldToLocal(ikTarget);
+        ikPole.set(-0.55, -0.05, 0.0);
+        solveArmIK(vocalist.armR, ikTarget, ikPole);
       } else {
-        vocalist.armL.shoulder.rotation.set(-0.55 - va * 0.45 + Math.sin(songTime * 2.2) * 0.18, 0, 0.28);
-        vocalist.armL.elbow.rotation.set(-0.85 + Math.sin(songTime * 3.1) * 0.2, 0, 0);
+        vocalist.armR.shoulder.rotation.set(-0.18, 0, -0.18);
+        vocalist.armR.elbow.rotation.set(-0.35, 0, -0.25);
+      }
+      // Left arm (+X) gestures expressively or throws fist during solo!
+      if (soloActive || spActive) {
+        vocalist.armL.shoulder.rotation.set(-2.35 + bob * 0.22, 0, 0.24);
+        vocalist.armL.elbow.rotation.set(-0.42, 0, 0);
+      } else {
+        vocalist.armL.shoulder.rotation.set(-0.45 - va * 0.38 + Math.sin(songTime * 2.0) * 0.16, 0, 0.24);
+        vocalist.armL.elbow.rotation.set(-0.78 + Math.sin(songTime * 2.8) * 0.18, 0, 0);
       }
     }
 
-    // --- 7. Animate Drummer ("STICKS") & 7-Piece Drum Kit ---
+    // --- 7. Animate Drummer ("STICKS") & 7-Piece Kit with Strict 1-to-1 IK Strikes ---
     if (drummer) {
       const k = drummer.kit;
-      drummer.torso.rotation.x = 0.16 + anim.kickPulse * 0.06 + bob * 0.05;
-      drummer.headPivot.rotation.x = 0.16 + bob * 0.18;
-      // Left arm hits snare / hihat / left crash
-      const swingL = Math.max(anim.snareHit, anim.tomHitL, anim.crashL);
-      drummer.armL.shoulder.rotation.set(-0.78 - anim.crashL * 0.95 + swingL * 0.35, -0.25, 0.25);
-      drummer.armL.elbow.rotation.set(-0.72 + anim.snareHit * 0.52, 0, 0);
-      // Right arm hits hihat / right tom / right crash
-      const swingR = Math.max(anim.hihatHit, anim.tomHitR, anim.crashR);
-      drummer.armR.shoulder.rotation.set(-0.82 - anim.crashR * 0.95 + swingR * 0.35, 0.22, -0.24);
-      drummer.armR.elbow.rotation.set(-0.68 + swingR * 0.48, 0, 0);
-      // Drum hardware punch & spring cymbal wobbles
+      drummer.torso.rotation.x = 0.14 + anim.kickPulse * 0.04 + bob * 0.04;
+      drummer.headPivot.rotation.x = 0.14 + bob * 0.15;
+      // Kick ONLY stomps right leg pedal (-X leg)
+      drummer.legR.legPivot.rotation.x = -1.25 + anim.kickPulse * 0.16;
+      drummer.legR.kneePivot.rotation.x = 1.25 - anim.kickPulse * 0.12;
+      drummer.root.updateMatrixWorld(true);
+      k.kit.updateMatrixWorld(true);
+
+      // Kit-local target coordinates for each exact drumhead/cymbal
+      const drumPts = {
+        snare: [0.34, 0.84, -0.10, anim.snareHit],
+        tomL: [0.20, 1.24, 0.12, anim.tomHitL],
+        crashL: [0.68, 1.56, 0.34, anim.crashL],
+        hihat: [0.68, 1.07, 0.06, anim.hihatHit],
+        tomR: [-0.22, 1.22, 0.12, anim.tomHitR],
+        floorTom: [-0.56, 0.82, -0.12, anim.floorTomHit],
+        ride: [-0.72, 1.50, 0.26, anim.rideHit],
+        crashR: [-0.74, 1.56, 0.28, anim.crashR]
+      };
+
+      const dL = drumPts[anim.drumTargetL] || drumPts.snare;
+      const liftL = 0.20 - Math.sin(Math.min(1, dL[3]) * Math.PI) * 0.22;
+      ikWorldPt.set(dL[0], dL[1] + liftL, dL[2] - 0.14);
+      k.kit.localToWorld(ikWorldPt);
+      ikTarget.copy(ikWorldPt);
+      drummer.torso.worldToLocal(ikTarget);
+      ikPole.set(0.65, 0.10, -0.15);
+      solveArmIK(drummer.armL, ikTarget, ikPole);
+
+      const dR = drumPts[anim.drumTargetR] || drumPts.hihat;
+      const liftR = 0.20 - Math.sin(Math.min(1, dR[3]) * Math.PI) * 0.22;
+      ikWorldPt.set(dR[0], dR[1] + liftR, dR[2] - 0.14);
+      k.kit.localToWorld(ikWorldPt);
+      ikTarget.copy(ikWorldPt);
+      drummer.torso.worldToLocal(ikTarget);
+      ikPole.set(-0.65, 0.10, -0.15);
+      solveArmIK(drummer.armR, ikTarget, ikPole);
+
+      // Exact single-part hardware response
       const kScale = 1 + anim.kickPulse * 0.075;
       k.kickGroup.scale.set(kScale, kScale, 1 + anim.kickPulse * 0.03);
-      k.snareHead.scale.setScalar(1 + anim.snareHit * 0.06);
-      k.tomL.scale.setScalar(1 + anim.tomHitL * 0.06);
-      k.tomR.scale.setScalar(1 + anim.tomHitR * 0.06);
-      k.hhDisc.position.y = 1.04 - anim.hihatHit * 0.025;
+      k.snareHead.scale.setScalar(1 + anim.snareHit * 0.08);
+      k.tomL.scale.setScalar(1 + anim.tomHitL * 0.08);
+      k.tomR.scale.setScalar(1 + anim.tomHitR * 0.08);
+      k.floorTom.scale.setScalar(1 + anim.floorTomHit * 0.08);
+      k.hhDisc.position.y = 1.04 - anim.hihatHit * 0.03;
       k.crashLPivot.rotation.x = Math.sin(songTime * 28) * anim.crashOscL * 0.34;
       k.crashRPivot.rotation.x = Math.cos(songTime * 26) * anim.crashOscR * 0.34;
     }
 
-    // --- 8. Animate Bassist ("PANDORA") ---
+    // --- 8. Animate Bassist ("PANDORA") with Locked 2-Bone IK ---
     if (bassist) {
-      bassist.hips.position.y = 0.94 - beatBounce * 0.04;
-      bassist.torso.rotation.x = 0.12 + bob * 0.07;
-      bassist.torso.rotation.y = Math.cos(songTime * 0.95) * 0.14;
-      bassist.headPivot.rotation.x = 0.14 + bob * 0.18;
-      bassist.armR.shoulder.rotation.set(-0.50, 0.22, -0.32);
-      bassist.armR.elbow.rotation.set(-0.82 - anim.bassPluck * 0.38, 0, -0.4);
-      const bp = anim.bassFretSmooth;
-      bassist.armL.shoulder.rotation.set(-0.64 - bp * 0.25, -0.45, 0.54 - bp * 0.22);
-      bassist.armL.elbow.rotation.set(-0.74 + bp * 0.28, 0, 0.32);
+      bassist.hips.position.y = 0.94 - beatBounce * 0.03;
+      bassist.torso.rotation.x = 0.09 + bob * 0.05;
+      bassist.torso.rotation.y = Math.cos(songTime * 0.85) * 0.11;
+      bassist.headPivot.rotation.x = 0.12 + bob * 0.15;
+      bassist.bassPivot.rotation.set(0.05, 0.16, -1.14 + bob * 0.02);
+      bassist.root.updateMatrixWorld(true);
+
+      // Left fretting hand (+X) glued directly along the Thunderbird bass neck!
+      ikWorldPt.set(0.0, 0.30 + (1 - anim.bassFretSmooth) * 0.66, 0.044);
+      bassist.bassPivot.localToWorld(ikWorldPt);
+      ikTarget.copy(ikWorldPt);
+      bassist.torso.worldToLocal(ikTarget);
+      ikPole.set(0.65, -0.45, 0.12);
+      solveArmIK(bassist.armL, ikTarget, ikPole);
+
+      // Right plucking hand (-X) resting right over bass pickups!
+      const pArc = Math.sin(anim.bassPluck * Math.PI) * anim.bassPluckDir * 0.075;
+      ikWorldPt.set(pArc, -0.02 + Math.abs(pArc) * 0.35, 0.074);
+      bassist.bassPivot.localToWorld(ikWorldPt);
+      ikTarget.copy(ikWorldPt);
+      bassist.torso.worldToLocal(ikTarget);
+      ikPole.set(-0.72, -0.10, -0.22);
+      solveArmIK(bassist.armR, ikTarget, ikPole);
     }
 
     // Speaker grills subtly pump with the kick drum!

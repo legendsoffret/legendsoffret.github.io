@@ -968,6 +968,29 @@
             break;
           }
         }
+        // Build Pro Drums tom-flag spans (Rock Band MIDI: 110=Yellow tom, 111=Blue tom, 112=Green tom)
+        const tomOpen = new Map();
+        const tomSpans = { 2: [], 3: [], 4: [] };
+        for (const ev of trk.events) {
+          if (ev.pitch === 110 || ev.pitch === 111 || ev.pitch === 112) {
+            const tLane = ev.pitch - 108; // 110->2, 111->3, 112->4
+            if (ev.kind === 'on') {
+              if (!tomOpen.has(tLane)) tomOpen.set(tLane, ev.tick);
+            } else if (ev.kind === 'off' && tomOpen.has(tLane)) {
+              tomSpans[tLane].push([tomOpen.get(tLane), Math.max(tomOpen.get(tLane), ev.tick)]);
+              tomOpen.delete(tLane);
+            }
+          }
+        }
+        const isTomTick = (tLane, tick) => {
+          const spans = tomSpans[tLane];
+          if (!spans || !spans.length) return false;
+          for (let i = 0; i < spans.length; i++) {
+            if (tick >= spans[i][0] && tick < spans[i][1]) return true;
+          }
+          return false;
+        };
+
         const seenDk = new Set();
         for (const ev of onEvents) {
           if (ev.pitch < chosenBase || ev.pitch > chosenBase + 4) continue;
@@ -975,10 +998,12 @@
           const dk = ev.tick + '_' + lane;
           if (seenDk.has(dk)) continue;
           seenDk.add(dk);
-          drumHits.push({
+          const hitObj = {
             t: Number((tempoMap.tickToSec(ev.tick) + totalOffsetSec).toFixed(3)),
             lane
-          });
+          };
+          if (lane >= 2 && isTomTick(lane, ev.tick)) hitObj.tom = true;
+          drumHits.push(hitObj);
         }
         continue;
       }
