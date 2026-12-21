@@ -6137,12 +6137,20 @@ ${easyLines.join('\n')}
   function drawHorizonVeil(geom) {
     const pTop = projectDepth(1.0, geom);
     const pMid = projectDepth(0.76, geom);
-    const grad = ctx.createLinearGradient(0, pTop.y - 4, 0, pMid.y);
-    grad.addColorStop(0, 'rgba(8, 7, 7, 0.96)');
-    grad.addColorStop(0.55, 'rgba(8, 7, 7, 0.35)');
-    grad.addColorStop(1, 'rgba(8, 7, 7, 0)');
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(geom.centerX - pTop.halfW - 4, pTop.y - 2);
+    ctx.lineTo(geom.centerX + pTop.halfW + 4, pTop.y - 2);
+    ctx.lineTo(geom.centerX + pMid.halfW + 4, pMid.y);
+    ctx.lineTo(geom.centerX - pMid.halfW - 4, pMid.y);
+    ctx.closePath();
+    ctx.clip();
+    const grad = ctx.createLinearGradient(0, pTop.y, 0, pMid.y);
+    grad.addColorStop(0, 'rgba(18, 12, 10, 0.85)');
+    grad.addColorStop(1, 'rgba(18, 12, 10, 0)');
     ctx.fillStyle = grad;
-    ctx.fillRect(geom.centerX - pMid.halfW - 14, pTop.y - 6, (pMid.halfW + 14) * 2, pMid.y - pTop.y + 8);
+    ctx.fillRect(geom.centerX - pMid.halfW - 6, pTop.y - 2, (pMid.halfW + 6) * 2, pMid.y - pTop.y + 4);
+    ctx.restore();
   }
 
   function drawBeatLines(geom, beatLines, songTime, visibleSec, spActive) {
