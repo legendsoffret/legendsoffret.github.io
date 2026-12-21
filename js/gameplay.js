@@ -188,6 +188,10 @@
 
     window.HighwayRenderer.clearEffects();
     window.HighwayRenderer.resize();
+    if (window.Stage3D) {
+      window.Stage3D.setSongData({ parsedChart, gameMode: 'fret', activeInstrument: instrument });
+      window.Stage3D.setStageVisible(true);
+    }
 
     const startFromSec = typeof config.startFromSec === 'number'
       ? config.startFromSec
@@ -873,6 +877,26 @@
       drawCursor++;
     }
 
+    // 8b. Update PS2 3D Animated Band Stage & Smart Camera Director
+    const s3dOn = Boolean(window.Stage3D && window.Stage3D.isEnabled());
+    if (s3dOn) {
+      window.Stage3D.renderFrame({
+        songTime: t,
+        dt,
+        spActive,
+        soloActive: Boolean(currentSolo),
+        rockMeter,
+        heldFrets,
+        liveVocalRms: 0,
+        liveVocalPitch: 0
+      });
+      const camLbl = window.Stage3D.getCurrentCameraLabel();
+      const wantHud = `3D BAND: ON • ${camLbl}`;
+      setText('btn-hud-3dband', wantHud);
+    } else {
+      setText('btn-hud-3dband', '3D BAND: OFF');
+    }
+
     // 9. Render 3D Note Highway
     window.HighwayRenderer.renderFrame({
       songTime: t,
@@ -886,6 +910,7 @@
       soloActive: Boolean(currentSolo),
       leftyFlip: session.leftyFlip,
       neckTheme: session.getNeckTheme ? session.getNeckTheme() : 'rosewood',
+      stage3dActive: s3dOn,
       scrollOffset: t
     }, dt);
 

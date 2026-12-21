@@ -493,6 +493,7 @@
       soloActive,
       leftyFlip,
       neckTheme,
+      stage3dActive,
       scrollOffset
     } = state;
 
@@ -515,7 +516,7 @@
     }
 
     // 1. 3D Fretboard Neck & Tarnished Brass Binding Rails
-    drawFretboard(geom, songTime, visibleSec, spActive, soloActive, scrollOffset, dt, neckTheme);
+    drawFretboard(geom, songTime, visibleSec, spActive, soloActive, scrollOffset, dt, neckTheme, stage3dActive);
 
     // 2. Brushed Steel Fretwires
     drawBeatLines(geom, beatLines, songTime, visibleSec, spActive);
@@ -553,7 +554,7 @@
     updateAndDrawEffects(dt);
   }
 
-  function drawFretboard(geom, songTime, visibleSec, spActive, soloActive, scrollOffset, dt, neckTheme = 'rosewood') {
+  function drawFretboard(geom, songTime, visibleSec, spActive, soloActive, scrollOffset, dt, neckTheme = 'rosewood', stage3dActive = false) {
     const pTop = projectDepth(1.0, geom);
     const pBot = projectDepth(-0.14, geom);
 
@@ -583,6 +584,12 @@
       boardGrad.addColorStop(0, 'rgba(16, 12, 10, 0)');
       boardGrad.addColorStop(0.14, 'rgba(20, 14, 12, 0.58)');
       boardGrad.addColorStop(1, 'rgba(10, 8, 8, 0.68)');
+    } else if (stage3dActive) {
+      // Slight translucency when PS2 3D band stage is behind the highway so lights & pyro bleed through cleanly!
+      boardGrad.addColorStop(0, 'rgba(22, 15, 11, 0)');
+      boardGrad.addColorStop(0.14, 'rgba(26, 17, 12, 0.84)');
+      boardGrad.addColorStop(0.5, 'rgba(28, 17, 12, 0.88)');
+      boardGrad.addColorStop(1, 'rgba(14, 9, 7, 0.92)');
     } else {
       boardGrad.addColorStop(0, 'rgba(26, 17, 12, 0)');
       boardGrad.addColorStop(0.14, 'rgba(30, 19, 13, 0.95)');

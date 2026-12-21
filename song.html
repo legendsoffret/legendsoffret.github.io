@@ -36,6 +36,8 @@
   <!-- Dark Underground Y2K Grunge Stage & Halftone Zine Backdrop -->
   <div class="stage-backdrop">
     <div id="song-bg-image" class="song-bg-image"></div>
+    <canvas id="stage-3d-canvas" class="stage-3d-canvas hidden"></canvas>
+    <div id="stage-3d-dim" class="stage-3d-dim hidden"></div>
     <div class="stage-halftone"></div>
     <div class="spotlight spotlight-1"></div>
     <div class="spotlight spotlight-2"></div>
@@ -335,6 +337,10 @@
                   <input type="checkbox" id="vchk-octave" checked />
                   <span>OCTAVE FLEX</span>
                 </label>
+                <label class="toggle-tag compact-oct" title="Show PS2 Guitar Hero 3D Animated Band Stage Behind Pitch Tubes">
+                  <input type="checkbox" id="vchk-3d-band" checked />
+                  <span>3D BAND</span>
+                </label>
               </div>
 
               <div class="fx-preset-strip">
@@ -399,6 +405,7 @@
         <button type="button" id="vhud-btn-monitor" class="stage-mini-btn" title="Toggle Hearing Your Live Mic + Reverb [Hotkey: M]">MIC OUT: OFF</button>
         <button type="button" id="vhud-btn-fx" class="stage-mini-btn" title="Cycle Vocal Tone FX (Clean / Garage Amp / AM Radio / Grunge) [Hotkey: F]">FX: CLEAN</button>
         <button type="button" id="vhud-btn-guide" class="stage-mini-btn" title="Cycle Original Song Vocals Volume (Mute / Guide / Full / Loud+) [Hotkey: V]">VOCALS: 45%</button>
+        <button type="button" id="vhud-btn-3dband" class="stage-mini-btn" title="Toggle PS2 3D Live Band Stage [Hotkey: B]">3D BAND: ON</button>
       </div>
     </div>
 
@@ -467,6 +474,8 @@
               <svg class="ico"><use href="#ico-speaker"/></svg>
               <span id="vp-lbl-monitor">HEAR YOUR MIC: OFF</span>
             </button>
+            <button type="button" id="vp-btn-3dband" class="gh-small-btn">3D BAND: ON</button>
+            <button type="button" id="vp-btn-3dcut" class="gh-small-btn">CUT CAM</button>
             <div class="fx-preset-strip">
               <button type="button" class="vfx-btn active" data-vfx="clean">CLEAN</button>
               <button type="button" class="vfx-btn" data-vfx="amp">GARAGE AMP</button>
@@ -665,6 +674,23 @@
             <input type="range" id="vopt-sfx" min="0" max="100" step="5" value="55" />
           </div>
         </div>
+
+        <!-- PS2 3D Live Band Stage -->
+        <div class="setting-block two-sliders">
+          <div style="display:flex; align-items:center;">
+            <label class="toggle-tag highlight">
+              <input type="checkbox" id="vopt-3d-band" checked />
+              <span>3D PS2 LIVE BAND STAGE</span>
+            </label>
+          </div>
+          <div>
+            <div class="setting-head">
+              <label for="vopt-3d-dim">3D STAGE DIMMING</label>
+              <strong id="vval-3d-dim">28%</strong>
+            </div>
+            <input type="range" id="vopt-3d-dim" min="0" max="75" step="2" value="28" />
+          </div>
+        </div>
       </div>
 
       <div class="modal-footer">
@@ -676,6 +702,8 @@
   <script defer src="js/audio.js"></script>
   <script defer src="js/chart-parser.js"></script>
   <script defer src="js/sng-loader.js"></script>
+  <script defer src="js/vendor/three.min.js"></script>
+  <script defer src="js/stage3d.js"></script>
   <script defer src="js/vocals.js"></script>
 </body>
 </html>

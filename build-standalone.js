@@ -17,6 +17,8 @@ const scripts = [
   'js/chart-parser.js',
   'js/sng-loader.js',
   'js/controls.js',
+  'js/vendor/three.min.js',
+  'js/stage3d.js',
   'js/renderer.js',
   'js/gameplay.js',
   'js/app.js'

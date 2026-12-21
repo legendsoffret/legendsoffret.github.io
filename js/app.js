@@ -235,6 +235,9 @@
     if (screenId !== 'screen-game') {
       updateBackdropImage(selectedSong?.albumArtUrl || null);
     }
+    if (window.Stage3D) {
+      window.Stage3D.setStageVisible(screenId === 'screen-game');
+    }
   }
 
   function updateBackdropImage(url) {
@@ -1042,6 +1045,23 @@
 
     document.getElementById('chk-no-fail').checked = settings.noFail;
     document.getElementById('chk-lefty-flip').checked = settings.leftyFlip;
+
+    if (window.Stage3D) {
+      const sOn = window.Stage3D.isEnabled();
+      const sDim = window.Stage3D.getDimPct();
+      const chkRig = document.getElementById('chk-3d-band');
+      if (chkRig) chkRig.checked = sOn;
+      const optChk = document.getElementById('opt-3d-band');
+      if (optChk) optChk.checked = sOn;
+      const optDim = document.getElementById('opt-3d-dim');
+      if (optDim) optDim.value = sDim;
+      const valDim = document.getElementById('val-3d-dim');
+      if (valDim) valDim.textContent = `${sDim}%`;
+      const pStat = document.getElementById('lbl-pause-3d-stat');
+      if (pStat) pStat.textContent = sOn ? `PS2 3D BAND: ON (${window.Stage3D.getCameraOverride()})` : 'PS2 3D BAND: OFF';
+      const hudBtn = document.getElementById('btn-hud-3dband');
+      if (hudBtn) hudBtn.textContent = sOn ? `3D BAND: ON • ${window.Stage3D.getCurrentCameraLabel()}` : '3D BAND: OFF';
+    }
   }
 
   function openControlsModal() {
@@ -1453,6 +1473,35 @@
       updateBackdropImage(selectedSong?.albumArtUrl || null);
     });
 
+    // PS2 3D Live Band Stage Controls (Rig + HUD + Pause + Settings + Unbound F8)
+    const setStage3dEnabledUI = (val) => {
+      if (!window.Stage3D) return;
+      window.Stage3D.setEnabled(val);
+      syncSettingsDOM();
+    };
+    document.getElementById('chk-3d-band')?.addEventListener('change', (e) => setStage3dEnabledUI(e.target.checked));
+    document.getElementById('opt-3d-band')?.addEventListener('change', (e) => setStage3dEnabledUI(e.target.checked));
+    document.getElementById('opt-3d-dim')?.addEventListener('input', (e) => {
+      if (!window.Stage3D) return;
+      window.Stage3D.setDimPct(Number(e.target.value));
+      const valDim = document.getElementById('val-3d-dim');
+      if (valDim) valDim.textContent = `${window.Stage3D.getDimPct()}%`;
+    });
+    document.getElementById('btn-hud-3dband')?.addEventListener('click', () => {
+      if (window.Stage3D) setStage3dEnabledUI(!window.Stage3D.isEnabled());
+    });
+    document.getElementById('btn-pause-3dtoggle')?.addEventListener('click', () => {
+      if (window.Stage3D) setStage3dEnabledUI(!window.Stage3D.isEnabled());
+    });
+    document.getElementById('btn-pause-3dcut')?.addEventListener('click', () => {
+      if (!window.Stage3D) return;
+      if (!window.Stage3D.isEnabled()) window.Stage3D.setEnabled(true);
+      const ov = window.Stage3D.cycleCameraOverride();
+      syncSettingsDOM();
+      const pStat = document.getElementById('lbl-pause-3d-stat');
+      if (pStat) pStat.textContent = `PS2 3D BAND: ON (${ov})`;
+    });
+
     document.getElementById('btn-calib-tap').addEventListener('click', startCalibrationWizard);
     document.getElementById('btn-calib-reset').addEventListener('click', () => {
       stopCalibrationWizard('RESET TO 0 MS (AUTO HARDWARE SYNC)');
@@ -1474,6 +1523,9 @@
         } else if (e.code === 'BracketRight') {
           settings.audioOffsetMs = Math.min(250, settings.audioOffsetMs + 5);
           saveSettings();
+        } else if (e.code === 'F8' && window.Stage3D) {
+          e.preventDefault();
+          setStage3dEnabledUI(!window.Stage3D.isEnabled());
         }
       }
     });

@@ -18,6 +18,8 @@
   let vocalGuideGain = null;
   let backingStemGain = null;
   let backingVocalEq = null;
+  let stageAnalyser = null;
+  let stageFreqBuf = null;
 
   let whiteNoiseBuf = null;
   let pinkNoiseBuf = null;
@@ -57,6 +59,13 @@
       masterGain = ctx.createGain();
       masterGain.gain.value = masterVolume;
       masterGain.connect(ctx.destination);
+
+      // Passive dead-end FFT tap for 3D PS2 Band reactive fallback (never routed to destination!)
+      stageAnalyser = ctx.createAnalyser();
+      stageAnalyser.fftSize = 256;
+      stageAnalyser.smoothingTimeConstant = 0.68;
+      stageFreqBuf = new Uint8Array(stageAnalyser.frequencyBinCount);
+      masterGain.connect(stageAnalyser);
 
       playerStemGain = ctx.createGain();
       playerStemGain.gain.value = 1.0;
@@ -1299,6 +1308,27 @@ ${easyLines.join('\n')}
     }
   }
 
+  function getStageAudioEnergy() {
+    if (!ctx || !stageAnalyser || !stageFreqBuf || !isPlaying || isPaused) {
+      return { kick: 0, bass: 0, mid: 0, high: 0, rms: 0 };
+    }
+    stageAnalyser.getByteFrequencyData(stageFreqBuf);
+    const avg = (a, b) => {
+      let s = 0;
+      const hi = Math.min(stageFreqBuf.length, b);
+      const lo = Math.max(0, a);
+      const cnt = Math.max(1, hi - lo);
+      for (let i = lo; i < hi; i++) s += stageFreqBuf[i];
+      return s / (cnt * 255);
+    };
+    const kick = avg(1, 3);
+    const bass = avg(3, 7);
+    const mid = avg(8, 26);
+    const high = avg(27, 70);
+    const rms = kick * 0.32 + bass * 0.24 + mid * 0.28 + high * 0.16;
+    return { kick, bass, mid, high, rms };
+  }
+
   function setMuteOnMiss(enabled) {
     muteTrackOnMiss = Boolean(enabled);
   }
@@ -1313,6 +1343,7 @@ ${easyLines.join('\n')}
     stopPlayback,
     getSongTime,
     getHardwareLatencyMs,
+    getStageAudioEnergy,
     getDuration: () => songDurationSec,
     hasAllAudioEnded,
     unmuteForOutro,

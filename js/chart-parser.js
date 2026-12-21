@@ -614,6 +614,31 @@
 
     const beatLines = buildBeatLines(tempoMap, timeSigEvents, maxTick, metadata.resolution, totalOffsetSec);
 
+    // Extract drum hits for 3D PS2 drummer animation & camera cuts
+    const drumSecLines =
+      sections.ExpertDrums ||
+      sections.HardDrums ||
+      sections.MediumDrums ||
+      sections.EasyDrums ||
+      [];
+    const drumHits = [];
+    const seenDrumKeys = new Set();
+    for (const line of drumSecLines) {
+      const m = line.match(/^(\d+)\s*=\s*N\s+(\d+)/);
+      if (!m) continue;
+      const tick = parseInt(m[1], 10);
+      const fret = parseInt(m[2], 10);
+      if (fret < 0 || fret > 4) continue;
+      const dk = tick + '_' + fret;
+      if (seenDrumKeys.has(dk)) continue;
+      seenDrumKeys.add(dk);
+      drumHits.push({
+        t: Number((tempoMap.tickToSec(tick) + totalOffsetSec).toFixed(3)),
+        lane: fret
+      });
+    }
+    drumHits.sort((a, b) => a.t - b.t);
+
     return {
       metadata,
       tracks,
@@ -621,6 +646,7 @@
       beatLines,
       sections: practiceSections,
       lyrics,
+      bandCues: { drums: drumHits, venueCuts: [] },
       availableTracks: summarizeAvailableTracks(tracks)
     };
   }
@@ -812,6 +838,8 @@
     const tempoMap = buildTempoMap(resolution, bpmEvents, []);
     const practiceSections = [];
     const lyrics = [];
+    const drumHits = [];
+    const venueCuts = [];
     let vocalTracks = null;
     const tracks = {};
     let maxTick = 0;
@@ -921,6 +949,62 @@
         // Build playable SingStar / UltraStar pitched vocal notes if pitches 36..84 exist!
         if (vocalNoteSpans.length > 0) {
           vocalTracks = buildPlayableVocalsFromMidi(vocalNoteSpans, lyricMeta, phraseSpans, goldenSpans);
+        }
+        continue;
+      }
+
+      if (trk.name === 'PART DRUMS' || trk.name === 'PART DRUM') {
+        const diffRanges = [
+          { base: 96 }, // Expert
+          { base: 84 }, // Hard
+          { base: 72 }, // Medium
+          { base: 60 }  // Easy
+        ];
+        const onEvents = trk.events.filter((ev) => ev.kind === 'on');
+        let chosenBase = 96;
+        for (const dr of diffRanges) {
+          if (onEvents.some((ev) => ev.pitch >= dr.base && ev.pitch <= dr.base + 4)) {
+            chosenBase = dr.base;
+            break;
+          }
+        }
+        const seenDk = new Set();
+        for (const ev of onEvents) {
+          if (ev.pitch < chosenBase || ev.pitch > chosenBase + 4) continue;
+          const lane = ev.pitch - chosenBase;
+          const dk = ev.tick + '_' + lane;
+          if (seenDk.has(dk)) continue;
+          seenDk.add(dk);
+          drumHits.push({
+            t: Number((tempoMap.tickToSec(ev.tick) + totalOffsetSec).toFixed(3)),
+            lane
+          });
+        }
+        continue;
+      }
+
+      if (trk.name === 'VENUE') {
+        const pushVenueCut = (tick, target) => {
+          if (!target) return;
+          const tSec = Number((tempoMap.tickToSec(tick) + totalOffsetSec).toFixed(3));
+          const prev = venueCuts[venueCuts.length - 1];
+          if (prev && prev.target === target && Math.abs(tSec - prev.t) < 1.2) return;
+          venueCuts.push({ t: tSec, target });
+        };
+        const midiCamMap = { 60: 'wide', 61: 'drums', 62: 'bass', 63: 'vocals', 64: 'guitar' };
+        for (const ev of trk.events) {
+          if (ev.kind === 'text') {
+            const raw = ev.text.replace(/^\[|\]$/g, '').trim().toLowerCase();
+            if (!raw || raw.startsWith('lighting') || raw.startsWith('verse') || raw.startsWith('chorus')) continue;
+            if (/drum|coop_d|directed_drums/.test(raw)) pushVenueCut(ev.tick, 'drums');
+            else if (/vocal|singer|coop_v|directed_vocals/.test(raw)) pushVenueCut(ev.tick, 'vocals');
+            else if (/closeup|hand|solo|guitar_close/.test(raw)) pushVenueCut(ev.tick, 'guitar_closeup');
+            else if (/guitar|coop_g|directed_guitar/.test(raw)) pushVenueCut(ev.tick, 'guitar');
+            else if (/bass|coop_b|directed_bass/.test(raw)) pushVenueCut(ev.tick, 'bass');
+            else if (/all|crowd|wide|far|duo/.test(raw)) pushVenueCut(ev.tick, 'wide');
+          } else if (ev.kind === 'on' && midiCamMap[ev.pitch]) {
+            pushVenueCut(ev.tick, midiCamMap[ev.pitch]);
+          }
         }
         continue;
       }
@@ -1047,6 +1131,9 @@
       }
     }
 
+    drumHits.sort((a, b) => a.t - b.t);
+    venueCuts.sort((a, b) => a.t - b.t);
+
     const beatLines = buildBeatLines(tempoMap, timeSigEvents, maxTick, resolution, totalOffsetSec);
 
     return {
@@ -1065,6 +1152,7 @@
       beatLines,
       sections: practiceSections,
       lyrics,
+      bandCues: { drums: drumHits, venueCuts },
       availableTracks: summarizeAvailableTracks(tracks)
     };
   }
@@ -1331,6 +1419,7 @@
       beatLines: [],
       sections: [],
       lyrics,
+      bandCues: { drums: [], venueCuts: [] },
       availableTracks: []
     };
   }

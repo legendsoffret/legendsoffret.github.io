@@ -1407,6 +1407,20 @@
     phrasePopups.length = 0;
 
     resizeCanvas();
+    if (window.Stage3D) {
+      window.Stage3D.setSongData({
+        parsedChart: loadedPackage?.parsedChart || {
+          vocals: cfg.vocalData,
+          lyrics: cfg.lyrics,
+          beatLines: [],
+          tracks: {},
+          bandCues: { drums: [], venueCuts: [] }
+        },
+        gameMode: 'vocals',
+        activeInstrument: 'vocals'
+      });
+      window.Stage3D.setStageVisible(true);
+    }
 
     window.AudioEngine.startPlayback({
       fromSongTime: -window.AudioEngine.PRE_ROLL_SEC,
@@ -1681,6 +1695,22 @@
       }
     }
 
+    if (window.Stage3D && window.Stage3D.isEnabled()) {
+      window.Stage3D.renderFrame({
+        songTime: t,
+        dt,
+        spActive,
+        soloActive: false,
+        rockMeter: 0.72,
+        heldFrets: null,
+        liveVocalRms: Math.max(singers[0].voice?.rms || 0, singers[1].voice?.rms || 0),
+        liveVocalPitch: singers[0].voice?.voiced ? singers[0].voice.midiFloat : 0
+      });
+      const bEl = document.getElementById('vhud-btn-3dband');
+      const wantTxt = `3D BAND: ON • ${window.Stage3D.getCurrentCameraLabel()}`;
+      if (bEl && bEl.textContent !== wantTxt) bEl.textContent = wantTxt;
+    }
+
     renderVocalStage(t, dt);
     updateVocalHudDOM(t);
 
@@ -1776,11 +1806,14 @@
       return staffBot - norm * staffH;
     };
 
-    // 1. Dark Brushed-Obsidian / Gunmetal Staff Housing
+    // 1. Dark Brushed-Obsidian / Gunmetal Staff Housing (translucent when PS2 3D Band Stage is ON!)
+    const s3dOn = Boolean(window.Stage3D && window.Stage3D.isEnabled());
     ctx2d.save();
     ctx2d.fillStyle = spActive
-      ? 'rgba(6, 22, 34, 0.92)'
-      : (isDark ? 'rgba(5, 7, 12, 0.92)' : 'rgba(14, 11, 10, 0.89)');
+      ? (s3dOn ? 'rgba(6, 22, 34, 0.48)' : 'rgba(6, 22, 34, 0.92)')
+      : (isDark
+          ? (s3dOn ? 'rgba(5, 7, 12, 0.46)' : 'rgba(5, 7, 12, 0.92)')
+          : (s3dOn ? 'rgba(14, 11, 10, 0.46)' : 'rgba(14, 11, 10, 0.89)'));
     ctx2d.fillRect(0, staffTop - 16, cw, staffH + 32);
 
     ctx2d.strokeStyle = spActive ? '#38e8ff' : (isDark ? '#3a4c61' : '#c99b42');
@@ -2269,6 +2302,9 @@
       s.classList.toggle('active', s.id === id);
     }
     document.getElementById('vtop-bar').classList.toggle('hidden', id === 'vscreen-stage');
+    if (window.Stage3D) {
+      window.Stage3D.setStageVisible(id === 'vscreen-stage');
+    }
   }
 
   function roundRect(c, x, y, w, h, r) {
@@ -2345,6 +2381,12 @@
       const tag = v === 0 ? 'MUTED' : (v > 105 ? `LOUD ${v}%` : `${v}%`);
       gBtn.textContent = `SONG VOCALS: ${tag}`;
     }
+    const s3dBtn = document.getElementById('vhud-btn-3dband');
+    if (s3dBtn && window.Stage3D) {
+      const sOn = window.Stage3D.isEnabled();
+      s3dBtn.textContent = sOn ? `3D BAND: ON • ${window.Stage3D.getCurrentCameraLabel()}` : '3D BAND: OFF';
+      s3dBtn.classList.toggle('on', sOn);
+    }
   }
 
   function syncSettingsDOM() {
@@ -2371,6 +2413,21 @@
     const spPitchDiff = document.getElementById('vspotify-pitch-diff');
     if (spPitchDiff) spPitchDiff.value = settings.difficulty;
     document.getElementById('vchk-octave').checked = settings.octaveFlex;
+
+    if (window.Stage3D) {
+      const sOn = window.Stage3D.isEnabled();
+      const sDim = window.Stage3D.getDimPct();
+      const cRig = document.getElementById('vchk-3d-band');
+      if (cRig) cRig.checked = sOn;
+      const cOpt = document.getElementById('vopt-3d-band');
+      if (cOpt) cOpt.checked = sOn;
+      const dOpt = document.getElementById('vopt-3d-dim');
+      if (dOpt) dOpt.value = sDim;
+      const dVal = document.getElementById('vval-3d-dim');
+      if (dVal) dVal.textContent = `${sDim}%`;
+      const vpBtn = document.getElementById('vp-btn-3dband');
+      if (vpBtn) vpBtn.textContent = sOn ? `3D BAND: ON (${window.Stage3D.getCameraOverride()})` : '3D BAND: OFF';
+    }
 
     // Song Original Vocals (Rig + Pause + Presets)
     const gv = settings.vocalGuideVol;
@@ -2851,6 +2908,37 @@
       saveSettings();
     });
 
+    // PS2 3D Live Band Stage Controls (Rig + Stage Quick Button + Pause + Modal)
+    const setVocalStage3dUI = (val) => {
+      if (!window.Stage3D) return;
+      window.Stage3D.setEnabled(val);
+      syncSettingsDOM();
+      syncStageQuickButtonsDOM();
+    };
+    document.getElementById('vchk-3d-band')?.addEventListener('change', (e) => setVocalStage3dUI(e.target.checked));
+    document.getElementById('vopt-3d-band')?.addEventListener('change', (e) => setVocalStage3dUI(e.target.checked));
+    document.getElementById('vopt-3d-dim')?.addEventListener('input', (e) => {
+      if (!window.Stage3D) return;
+      window.Stage3D.setDimPct(Number(e.target.value));
+      const dVal = document.getElementById('vval-3d-dim');
+      if (dVal) dVal.textContent = `${window.Stage3D.getDimPct()}%`;
+    });
+    document.getElementById('vhud-btn-3dband')?.addEventListener('click', () => {
+      if (window.Stage3D) setVocalStage3dUI(!window.Stage3D.isEnabled());
+    });
+    document.getElementById('vp-btn-3dband')?.addEventListener('click', () => {
+      if (window.Stage3D) setVocalStage3dUI(!window.Stage3D.isEnabled());
+    });
+    document.getElementById('vp-btn-3dcut')?.addEventListener('click', () => {
+      if (!window.Stage3D) return;
+      if (!window.Stage3D.isEnabled()) window.Stage3D.setEnabled(true);
+      const ov = window.Stage3D.cycleCameraOverride();
+      syncSettingsDOM();
+      syncStageQuickButtonsDOM();
+      const vpBtn = document.getElementById('vp-btn-3dband');
+      if (vpBtn) vpBtn.textContent = `3D BAND: ON (${ov})`;
+    });
+
     // Keyboard Hotkeys: ESC Pause/FX, M Monitor, F Vocal FX, V Song Vocals, Space P1 Hum/SP, R-Shift P2 Hum
     window.addEventListener('keydown', (e) => {
       if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
@@ -2869,6 +2957,8 @@
         document.getElementById('vhud-btn-fx').click();
       } else if (e.code === 'KeyV' && gameActive) {
         document.getElementById('vhud-btn-guide').click();
+      } else if (e.code === 'KeyB' && gameActive) {
+        document.getElementById('vhud-btn-3dband')?.click();
       } else if (e.code === 'Space' && gameActive && !gamePaused) {
         e.preventDefault();
         if (spMeter >= 0.5 && !spActive) {

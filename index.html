@@ -49,6 +49,8 @@
   <!-- Gritty Stage & Film Grain Backdrop -->
   <div id="stage-backdrop" class="stage-backdrop">
     <div id="song-bg-image" class="song-bg-image"></div>
+    <canvas id="stage-3d-canvas" class="stage-3d-canvas hidden"></canvas>
+    <div id="stage-3d-dim" class="stage-3d-dim hidden"></div>
     <div class="stage-halftone"></div>
     <div class="spotlight spotlight-1"></div>
     <div class="spotlight spotlight-2"></div>
@@ -477,6 +479,10 @@
                 <input type="checkbox" id="chk-lefty-flip" />
                 <span>LEFTY</span>
               </label>
+              <label class="toggle-tag" title="Toggle PS2 Guitar Hero Style 3D Animated Band Stage &amp; Dynamic Camera">
+                <input type="checkbox" id="chk-3d-band" checked />
+                <span>3D PS2 BAND</span>
+              </label>
             </div>
             <div class="gem-guide-strip" title="Up-Strum and Down-Strum are 100% identical. HOPO and Tap gems don't even require strumming (or you can strum them normally)!">
               <div class="gem-guide-items">
@@ -556,6 +562,7 @@
         <span>SYNC <strong id="hud-live-offset">0ms</strong> <small>[ / ]</small></span>
       </div>
       <button id="btn-hud-pause" class="hud-pause-btn" title="Pause (ESC)">PAUSE [ESC]</button>
+      <button type="button" id="btn-hud-3dband" class="hud-pause-btn hud-3d-pill" title="Toggle PS2 3D Band Stage (F8)">3D BAND: ON • STAGE</button>
     </div>
 
     <!-- Left of Highway: Analog Rock Meter & Star Power Tubes -->
@@ -625,6 +632,13 @@
           <div class="pause-autosync-row">
             <span id="lbl-pause-timing-stat">VISUAL SYNC: 0 MS</span>
             <button type="button" id="btn-pause-autosync" class="gh-small-btn">AUTO-ALIGN VISUALS</button>
+          </div>
+          <div class="pause-autosync-row" style="margin-top:6px;">
+            <span id="lbl-pause-3d-stat">PS2 3D BAND: ON (AUTO CAM)</span>
+            <div style="display:flex; gap:6px;">
+              <button type="button" id="btn-pause-3dtoggle" class="gh-small-btn">TOGGLE 3D</button>
+              <button type="button" id="btn-pause-3dcut" class="gh-small-btn">CUT CAM</button>
+            </div>
           </div>
         </div>
         <div class="overlay-menu">
@@ -850,18 +864,31 @@
           </div>
         </div>
 
-        <div class="setting-block">
-          <div class="setting-head">
-            <label for="opt-neck-theme">FRETBOARD NECK STYLE</label>
+        <div class="setting-block two-sliders">
+          <div>
+            <div class="setting-head">
+              <label for="opt-neck-theme">FRETBOARD NECK STYLE</label>
+            </div>
+            <select id="opt-neck-theme" class="gh-select full">
+              <option value="rosewood" selected>ROSEWOOD CLASSIC (DEFAULT)</option>
+              <option value="ebony">OBSIDIAN EBONY STEALTH</option>
+              <option value="translucent">TRANSLUCENT STAGE GLASS (65%)</option>
+            </select>
           </div>
-          <select id="opt-neck-theme" class="gh-select full">
-            <option value="rosewood" selected>ROSEWOOD CLASSIC (DEFAULT)</option>
-            <option value="ebony">OBSIDIAN EBONY STEALTH</option>
-            <option value="translucent">TRANSLUCENT STAGE GLASS (65%)</option>
-          </select>
+          <div>
+            <div class="setting-head">
+              <label for="opt-3d-dim">3D STAGE DIMMING</label>
+              <strong id="val-3d-dim">28%</strong>
+            </div>
+            <input type="range" id="opt-3d-dim" min="0" max="75" step="2" value="28" />
+          </div>
         </div>
 
         <div class="setting-toggles-grid">
+          <label class="toggle-tag">
+            <input type="checkbox" id="opt-3d-band" checked />
+            <span>3D PS2 ANIMATED BAND</span>
+          </label>
           <label class="toggle-tag">
             <input type="checkbox" id="opt-mute-on-miss" checked />
             <span>CUT GUITAR TRACK ON MISS</span>
@@ -908,6 +935,8 @@
   <script defer src="js/chart-parser.js"></script>
   <script defer src="js/sng-loader.js"></script>
   <script defer src="js/controls.js"></script>
+  <script defer src="js/vendor/three.min.js"></script>
+  <script defer src="js/stage3d.js"></script>
   <script defer src="js/renderer.js"></script>
   <script defer src="js/gameplay.js"></script>
   <script defer src="js/app.js"></script>
