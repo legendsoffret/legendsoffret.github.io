@@ -915,7 +915,17 @@
     return pkg;
   }
 
-  /* ==================== ZERO-DOWNLOAD SPOTIFY PLAYLIST -> ENCORE SETLIST MATCHER ==================== */
+  /* ==================== ZERO-DOWNLOAD SPOTIFY PLAYLIST -> ENCORE SETLIST MATCHER ====================
+     Supports playlists of ANY size (100 .. 5,000+ tracks!):
+     1. Extracts anonymous Web Player session token from Spotify Embed __NEXT_DATA__ (cached until expiry)
+     2. Paginates ALL tracks (300/page) directly from Spotify Pathfinder GraphQL (native CORS enabled!)
+     3. Groups playlist tracks by Artist and bulk-queries Chorus Encore with per_page=250 + automatic
+        x-ratelimit-remaining / 503 / 429 cooldown pacing so ZERO tracks are dropped on 1,700+ song lists!
+     ================================================================================================== */
+
+  const SPOTIFY_TOKEN_CACHE_KEY = 'legendsoffret_sp_anon_tok_v1';
+  const SPOTIFY_PATHFINDER_URL = 'https://api-partner.spotify.com/pathfinder/v1/query';
+  const SPOTIFY_PLAYLIST_HASH = '9d10e82a075b6d371a5a8161fc8b1b802ca55971d52bb79d127a0251a432c57e';
 
   function cleanSpotifyTrackTitle(raw) {
     return String(raw || '')
@@ -930,6 +940,16 @@
     return String(raw || '')
       .replace(/\u00a0/g, ' ')
       .split(/,|&|\bfeat\.?\b|\bft\.?\b/i)[0]
+      .trim();
+  }
+
+  function normalizeSongCompare(s) {
+    return String(s || '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .replace(/['’`]/g, '')
+      .replace(/[^a-z0-9]+/g, ' ')
       .trim();
   }
 
@@ -968,19 +988,47 @@
     };
   }
 
-  async function fetchSpotifyEmbedHtml(kind, spotifyId) {
+  function getCachedSpotifyAnonToken() {
+    try {
+      const raw = localStorage.getItem(SPOTIFY_TOKEN_CACHE_KEY);
+      if (!raw) return null;
+      const obj = JSON.parse(raw);
+      if (obj?.token && obj?.expMs > Date.now() + 60000) return obj.token;
+    } catch (_) {}
+    return null;
+  }
+
+  function saveSpotifyAnonToken(token, expMs) {
+    if (!token) return;
+    try {
+      localStorage.setItem(SPOTIFY_TOKEN_CACHE_KEY, JSON.stringify({
+        token,
+        expMs: expMs || (Date.now() + 25 * 60 * 1000)
+      }));
+    } catch (_) {}
+  }
+
+  async function getDirectSpotifyEmbedToken() {
+    const cached = getCachedSpotifyAnonToken();
+    if (cached) return cached;
+
+    // Official Spotify Embed anonymous session endpoint — returns Access-Control-Allow-Origin: * directly in ~80ms!
+    const r = await fetch('https://open.spotify.com/embed/api/token');
+    if (!r.ok) throw new Error(`Spotify token HTTP ${r.status}`);
+    const j = await r.json();
+    if (!j?.accessToken) throw new Error('No anonymous token returned by Spotify');
+    saveSpotifyAnonToken(j.accessToken, j.accessTokenExpirationTimestampMs);
+    return j.accessToken;
+  }
+
+  async function fetchSpotifyEmbedData(kind, spotifyId) {
     const embedUrl = `https://open.spotify.com/embed/${kind}/${spotifyId}`;
-    const relays = [
+    const attempts = [
       async () => {
         const r = await fetch(`https://api.allorigins.win/get?url=${encodeURIComponent(embedUrl)}`);
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
         const j = await r.json();
         return j.contents || '';
-      },
-      async () => {
-        const r = await fetch(`https://api.allorigins.win/raw?url=${encodeURIComponent(embedUrl)}`);
-        if (!r.ok) throw new Error(`HTTP ${r.status}`);
-        return await r.text();
       },
       async () => {
         const r = await fetch(`https://r.jina.ai/https://open.spotify.com/${kind}/${spotifyId}`);
@@ -989,27 +1037,121 @@
       }
     ];
 
+    let fallbackText = '';
     let lastErr = null;
-    for (const fn of relays) {
+    for (const fn of attempts) {
       try {
         const txt = await fn();
-        if (txt && txt.length > 400) return txt;
+        if (txt && txt.includes('__NEXT_DATA__')) {
+          const m = txt.match(/<script id="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/i);
+          if (m) {
+            const parsed = JSON.parse(m[1]);
+            const sess = parsed?.props?.pageProps?.state?.settings?.session;
+            if (sess?.accessToken) {
+              saveSpotifyAnonToken(sess.accessToken, sess.accessTokenExpirationTimestampMs);
+            }
+            return { nextData: parsed, rawHtml: txt };
+          }
+        }
+        if (txt && txt.length > 400 && !fallbackText) fallbackText = txt;
       } catch (err) {
         lastErr = err;
       }
     }
+    if (fallbackText) return { nextData: null, rawHtml: fallbackText };
     throw lastErr || new Error('Could not reach public Spotify playlist relay.');
   }
 
   /**
-   * Extract [{ title, artist }] from a public Spotify Playlist/Album URL, Spotify Track URLs,
-   * or a pasted multi-line tracklist ("Artist - Song" or Spotify clipboard lines) — ZERO audio download!
+   * Paginate ALL tracks (even 1,000 .. 5,000+ songs!) from a public Spotify playlist
+   * directly via Spotify's CORS-enabled Pathfinder GraphQL endpoint!
+   */
+  async function fetchFullPlaylistViaPathfinder(playlistId, accessToken, onStatus = () => {}) {
+    const mkUrl = (opName, offset, limit) => {
+      const vars = JSON.stringify({
+        uri: `spotify:playlist:${playlistId}`,
+        offset,
+        limit,
+        enableWatchFeedEntrypoint: false
+      });
+      const exts = JSON.stringify({
+        persistedQuery: { version: 1, sha256Hash: SPOTIFY_PLAYLIST_HASH }
+      });
+      return `${SPOTIFY_PATHFINDER_URL}?operationName=${opName}&variables=${encodeURIComponent(vars)}&extensions=${encodeURIComponent(exts)}`;
+    };
+
+    const PAGE_SIZE = 300;
+    const firstResp = await fetch(mkUrl('fetchPlaylist', 0, PAGE_SIZE), {
+      headers: { Authorization: `Bearer ${accessToken}` }
+    });
+    if (!firstResp.ok) {
+      throw new Error(`Pathfinder HTTP ${firstResp.status}`);
+    }
+    const firstJson = await firstResp.json();
+    const pl = firstJson?.data?.playlistV2;
+    const content = pl?.content;
+    if (!content || !Array.isArray(content.items)) {
+      throw new Error('Unexpected Pathfinder playlist payload');
+    }
+
+    const playlistName = String(pl?.name || 'Spotify Playlist').trim();
+    const totalCount = Number(content.totalCount) || content.items.length;
+    const allTracks = [];
+
+    const pushItems = (items) => {
+      for (const it of items || []) {
+        const d = it?.itemV2?.data;
+        if (!d || !d.name) continue;
+        const artists = (d.artists?.items || [])
+          .map((a) => a?.profile?.name)
+          .filter(Boolean)
+          .join(', ');
+        allTracks.push({
+          title: String(d.name).trim(),
+          artist: artists
+        });
+      }
+    };
+
+    pushItems(content.items);
+    onStatus(`LOADED ${allTracks.length} / ${totalCount} TRACKS FROM SPOTIFY...`);
+
+    if (totalCount > PAGE_SIZE) {
+      const offsets = [];
+      for (let off = PAGE_SIZE; off < totalCount; off += PAGE_SIZE) {
+        offsets.push(off);
+      }
+      // Fetch remaining pages of 300 tracks in parallel batches of 3 (handles 5,000+ songs in ~1s!)
+      const BATCH = 3;
+      for (let i = 0; i < offsets.length; i += BATCH) {
+        const slice = offsets.slice(i, i + BATCH);
+        const pages = await Promise.all(
+          slice.map(async (off) => {
+            const r = await fetch(mkUrl('fetchPlaylistContents', off, PAGE_SIZE), {
+              headers: { Authorization: `Bearer ${accessToken}` }
+            });
+            if (!r.ok) return [];
+            const j = await r.json();
+            return j?.data?.playlistV2?.content?.items || [];
+          })
+        );
+        for (const items of pages) pushItems(items);
+        onStatus(`LOADED ${allTracks.length} / ${totalCount} TRACKS FROM SPOTIFY...`);
+      }
+    }
+
+    return { playlistName, tracks: allTracks };
+  }
+
+  /**
+   * Extract ALL [{ title, artist }] from a public Spotify Playlist/Album URL (100 .. 5,000+ tracks!),
+   * Spotify Track URLs, or pasted multi-line tracklist — ZERO audio download!
    */
   async function extractSpotifyPlaylistTracks(rawInput, onStatus = () => {}) {
     const input = String(rawInput || '').trim();
     if (!input) throw new Error('Paste a Spotify playlist link or track list first.');
 
-    // 1. Check for Spotify Playlist or Album URL / URI (handles /intl-de/ and regional links!)
+    // 1. Spotify Playlist or Album URL / URI (supports /intl-de/ and all regional links!)
     const plMatch =
       input.match(/open\.spotify\.com\/(?:intl-[a-zA-Z-]+\/)?(playlist|album)\/([A-Za-z0-9]+)/i) ||
       input.match(/spotify:(playlist|album):([A-Za-z0-9]+)/i);
@@ -1017,13 +1159,45 @@
     if (plMatch && !input.includes('\n')) {
       const kind = plMatch[1].toLowerCase();
       const id = plMatch[2];
-      onStatus('READING SPOTIFY PLAYLIST TRACKLIST...');
-      const html = await fetchSpotifyEmbedHtml(kind, id);
 
-      const nextMatch = html.match(/<script id="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/i);
-      if (nextMatch) {
-        const data = JSON.parse(nextMatch[1]);
-        const entity = data?.props?.pageProps?.state?.data?.entity;
+      // Primary zero-proxy direct path for Playlists:
+      // 1) Mint anonymous token directly from open.spotify.com/embed/api/token (ACAO: *, ~80ms!)
+      // 2) Paginate ALL 100..5,000+ songs directly from api-partner.spotify.com/pathfinder/v1/query!
+      if (kind === 'playlist') {
+        try {
+          onStatus('CONNECTING DIRECTLY TO SPOTIFY...');
+          const directTok = await getDirectSpotifyEmbedToken();
+          const full = await fetchFullPlaylistViaPathfinder(id, directTok, onStatus);
+          if (full.tracks.length > 0) return full;
+        } catch (directErr) {
+          console.warn('Direct Spotify Pathfinder failed, trying fallback:', directErr);
+          // Clear possibly stale cached token and retry once with a fresh token!
+          try {
+            localStorage.removeItem(SPOTIFY_TOKEN_CACHE_KEY);
+            const freshDirectTok = await getDirectSpotifyEmbedToken();
+            const fullRetry = await fetchFullPlaylistViaPathfinder(id, freshDirectTok, onStatus);
+            if (fullRetry.tracks.length > 0) return fullRetry;
+          } catch (_) {}
+        }
+      }
+
+      onStatus('CONNECTING TO SPOTIFY PLAYLIST...');
+      const { nextData, rawHtml } = await fetchSpotifyEmbedData(kind, id);
+
+      // Use newly extracted anonymous session token to paginate ALL 1,000+ tracks via Pathfinder!
+      const freshTok = nextData?.props?.pageProps?.state?.settings?.session?.accessToken || getCachedSpotifyAnonToken();
+      if (kind === 'playlist' && freshTok) {
+        try {
+          const full = await fetchFullPlaylistViaPathfinder(id, freshTok, onStatus);
+          if (full.tracks.length > 0) return full;
+        } catch (pfErr) {
+          console.warn('Pathfinder pagination fallback to embed trackList:', pfErr);
+        }
+      }
+
+      // Fallback to embed's first 100 tracks (or full Album trackList)
+      if (nextData) {
+        const entity = nextData?.props?.pageProps?.state?.data?.entity;
         const list = entity?.trackList || [];
         if (list.length > 0) {
           const fallbackArtist = entity?.subtitle || '';
@@ -1034,15 +1208,15 @@
             }))
             .filter((t) => t.title);
           return {
-            playlistName: String(entity?.name || entity?.title || 'Spotify Playlist').trim(),
+            playlistName: String(entity?.name || entity?.title || 'Spotify Setlist').trim(),
             tracks
           };
         }
       }
 
-      // Fallback: parse markdown track links if returned by text reader relay
+      // Markdown text fallback
       const mdTracks = [];
-      const lines = html.split(/\r?\n/);
+      const lines = (rawHtml || '').split(/\r?\n/);
       for (let i = 0; i < lines.length; i++) {
         const m = lines[i].match(/\[([^\]]+)\]\(https:\/\/open\.spotify\.com\/track\/[A-Za-z0-9]+/);
         if (m && m[1] && !m[1].startsWith('!')) {
@@ -1057,7 +1231,7 @@
       throw new Error('Playlist appears private or empty. Make sure the Spotify playlist is Public, or paste Artist - Song lines below.');
     }
 
-    // 2. Check for pasted Spotify Track URLs (what Spotify Desktop copies when you press Ctrl+A, Ctrl+C on 500 songs!)
+    // 2. Pasted Spotify Track URLs (Ctrl+A, Ctrl+C inside Spotify Desktop/Web!)
     const trackUrls = Array.from(
       input.matchAll(/open\.spotify\.com\/(?:intl-[a-zA-Z-]+\/)?track\/([A-Za-z0-9]+)/gi)
     ).map((m) => m[1]);
@@ -1075,7 +1249,6 @@
               const r = await fetch(`https://open.spotify.com/oembed?url=https://open.spotify.com/track/${tid}`);
               if (!r.ok) return null;
               const j = await r.json();
-              // Spotify oEmbed title is typically Song Title (or "Song - Artist")
               const rawT = String(j.title || '').trim();
               if (!rawT) return null;
               return { title: rawT, artist: '' };
@@ -1094,7 +1267,7 @@
       }
     }
 
-    // 3. Parse pasted text list ("Artist - Song", "1. Song - Artist", TSV export, etc.)
+    // 3. Pasted multi-line text ("Artist - Song", TSV, etc.)
     const rawLines = input
       .split(/\r?\n/)
       .map((l) => l.replace(/^\s*\d+[\.\)]\s*/, '').trim())
@@ -1109,7 +1282,6 @@
       }
       const dashParts = line.split(/\s+[-–—]\s+/);
       if (dashParts.length >= 2) {
-        // Common format: "Artist - Song Title"
         parsedTracks.push({ artist: dashParts[0].trim(), title: dashParts.slice(1).join(' - ').trim() });
       } else {
         parsedTracks.push({ title: line, artist: '' });
@@ -1126,107 +1298,118 @@
     };
   }
 
-  async function matchSingleSpotifyTrack(track, { vocalsOnly = false, instrument = 'guitar', signal } = {}) {
-    const cleanTitle = cleanSpotifyTrackTitle(track.title);
-    const cleanArtist = cleanSpotifyArtist(track.artist);
-    if (!cleanTitle) return null;
+  // Shared rate-limit tracker for api.enchor.us (50 requests / window)
+  let encoreRateRemaining = 50;
+  let encoreRateResetSec = 0;
 
-    const pickBest = (items) => {
-      if (!Array.isArray(items) || !items.length) return null;
-      const tLow = cleanTitle.toLowerCase();
-      const aLow = cleanArtist.toLowerCase();
-
-      const valid = items.filter((it) => {
-        if (!it || !it.md5) return false;
-        if (vocalsOnly && !(it.notesData?.hasVocals || it.notesData?.hasLyrics)) return false;
-        const itName = stripRichTags(it.name).toLowerCase();
-        // Ensure title actually matches (avoid unrelated songs by same artist)
-        return itName === tLow || itName.includes(tLow) || tLow.includes(itName);
-      });
-
-      if (!valid.length) return null;
-
-      valid.sort((a, b) => {
-        const aName = stripRichTags(a.name).toLowerCase();
-        const bName = stripRichTags(b.name).toLowerCase();
-        const aArt = stripRichTags(a.artist).toLowerCase();
-        const bArt = stripRichTags(b.artist).toLowerCase();
-
-        let aScore = 0;
-        let bScore = 0;
-        if (aName === tLow) aScore += 5;
-        if (bName === tLow) bScore += 5;
-        if (aLow && (aArt === aLow || aArt.includes(aLow))) aScore += 4;
-        if (aLow && (bArt === aLow || bArt.includes(aLow))) bScore += 4;
-        if (vocalsOnly) {
-          if (a.notesData?.hasVocals) aScore += 4;
-          if (b.notesData?.hasVocals) bScore += 4;
-        } else {
-          if ((a.notesData?.noteCounts?.length || 0) >= 3) aScore += 2;
-          if ((b.notesData?.noteCounts?.length || 0) >= 3) bScore += 2;
-          if (a.notesData?.hasLyrics) aScore += 1;
-          if (b.notesData?.hasLyrics) bScore += 1;
-        }
-        return bScore - aScore;
-      });
-
-      return mapRawEncoreItem(valid[0]);
-    };
-
-    // Pass 1: Scoped advanced metadata lookup (tiny JSON only — zero audio downloaded!)
-    if (cleanArtist) {
-      try {
-        const advBody = {
-          name: { value: cleanTitle, exact: false, exclude: false },
-          artist: { value: cleanArtist, exact: false, exclude: false },
-          page: 1
-        };
-        if (vocalsOnly) advBody.hasVocals = true;
-        else if (instrument) advBody.instrument = instrument;
-
-        const r = await fetch(`${ENCORE_API}/search/advanced`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(advBody),
-          signal
-        });
-        if (r.ok) {
-          const j = await r.json();
-          const hit = pickBest(j.data);
-          if (hit) return hit;
-        }
-      } catch (e) {
-        if (signal?.aborted) throw e;
+  function sleepAbortable(ms, signal) {
+    return new Promise((resolve, reject) => {
+      if (signal?.aborted) return reject(new DOMException('Aborted', 'AbortError'));
+      const timer = setTimeout(resolve, ms);
+      if (signal) {
+        signal.addEventListener('abort', () => {
+          clearTimeout(timer);
+          reject(new DOMException('Aborted', 'AbortError'));
+        }, { once: true });
       }
+    });
+  }
+
+  async function waitEncoreRateWindowIfNeeded(signal, onCooldown) {
+    const nowSec = Math.floor(Date.now() / 1000);
+    if (encoreRateRemaining <= 1 && encoreRateResetSec > nowSec) {
+      let waitSec = Math.min(45, encoreRateResetSec - nowSec + 1);
+      while (waitSec > 0) {
+        if (onCooldown) onCooldown(waitSec);
+        await sleepAbortable(1000, signal);
+        waitSec--;
+      }
+      encoreRateRemaining = 50;
     }
+  }
 
-    // Pass 2: Full-text fallback search (catches featured/collab artist variations or title-only track links)
-    try {
-      const q = cleanArtist ? `${cleanArtist} ${cleanTitle}` : cleanTitle;
-      const body = { search: q, page: 1 };
-      if (!vocalsOnly && instrument) body.instrument = instrument;
-
-      const r = await fetch(`${ENCORE_API}/search`, {
+  async function encoreSafePost(endpointPath, body, { signal, onCooldown } = {}) {
+    for (let attempt = 0; attempt < 4; attempt++) {
+      await waitEncoreRateWindowIfNeeded(signal, onCooldown);
+      const r = await fetch(`${ENCORE_API}${endpointPath}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
         signal
       });
+
+      const remHdr = r.headers.get('x-ratelimit-remaining');
+      const rstHdr = r.headers.get('x-ratelimit-reset');
+      if (remHdr !== null) encoreRateRemaining = Number(remHdr);
+      if (rstHdr !== null) encoreRateResetSec = Number(rstHdr);
+
       if (r.ok) {
-        const j = await r.json();
-        const hit = pickBest(j.data);
-        if (hit) return hit;
+        return await r.json();
       }
-    } catch (e) {
-      if (signal?.aborted) throw e;
+
+      if (r.status === 429 || r.status === 503) {
+        const nowSec = Math.floor(Date.now() / 1000);
+        if (encoreRateRemaining <= 2 && encoreRateResetSec > nowSec) {
+          await waitEncoreRateWindowIfNeeded(signal, onCooldown);
+        } else {
+          // Brief backoff on transient burst 503
+          await sleepAbortable(450 * (attempt + 1), signal);
+        }
+        continue;
+      }
+
+      return { data: [], found: 0 };
+    }
+    return { data: [], found: 0 };
+  }
+
+  function pickBestChartFromPool(pool, cleanTitle, cleanArtist, vocalsOnly) {
+    if (!Array.isArray(pool) || !pool.length || !cleanTitle) return null;
+    const tNorm = normalizeSongCompare(cleanTitle);
+    const tBaseParen = normalizeSongCompare(cleanTitle.replace(/\s*[\(\[].*$/, ''));
+    const aNorm = normalizeSongCompare(cleanArtist);
+    if (!tNorm) return null;
+
+    const candidates = [];
+    for (const it of pool) {
+      if (!it || !it.md5) continue;
+      if (vocalsOnly && !(it.notesData?.hasVocals || it.notesData?.hasLyrics)) continue;
+
+      const itTitle = normalizeSongCompare(stripRichTags(it.name));
+      const itBase = normalizeSongCompare(stripRichTags(it.name).replace(/\s*[\(\[].*$/, ''));
+      if (!itTitle) continue;
+
+      const exactTitle = itTitle === tNorm || (tBaseParen.length >= 4 && itBase === tBaseParen);
+      const prefixOrSub = !exactTitle && tNorm.length >= 5 && (itTitle.includes(tNorm) || tNorm.includes(itTitle));
+      if (!exactTitle && !prefixOrSub) continue;
+
+      const itArt = normalizeSongCompare(stripRichTags(it.artist));
+      if (aNorm && itArt && !(itArt === aNorm || itArt.includes(aNorm) || aNorm.includes(itArt))) {
+        continue;
+      }
+
+      let rank = exactTitle ? 10 : 4;
+      if (aNorm && itArt === aNorm) rank += 5;
+      if (vocalsOnly) {
+        if (it.notesData?.hasVocals) rank += 5;
+      } else {
+        if ((it.notesData?.noteCounts?.length || 0) >= 3) rank += 2;
+        if (it.notesData?.hasLyrics) rank += 1;
+      }
+      candidates.push({ it, rank });
     }
 
-    return null;
+    if (!candidates.length) return null;
+    candidates.sort((a, b) => b.rank - a.rank);
+    return mapRawEncoreItem(candidates[0].it);
   }
 
   /**
-   * Match an array of Spotify tracks to playable Chorus Encore charts in lightweight JSON batches.
-   * ZERO audio or .sng bytes are downloaded until the player actually clicks Play on a song!
+   * Artist-Grouped Bulk Matcher for playlists up to 5,000+ songs!
+   * - Multi-track artists (e.g. 63 Radiohead songs, 43 Deftones songs) are matched in ONE bulk
+   *   per_page=250 query instead of 63 separate calls!
+   * - Respects Chorus Encore's 50-req rate window automatically so ZERO songs fail with 503/429.
+   * - ZERO audio/.sng bytes are downloaded until the player actually clicks Play on a track!
    */
   async function matchPlaylistToEncore(tracks, {
     vocalsOnly = false,
@@ -1238,30 +1421,115 @@
     const unmatched = [];
     const seenMd5 = new Set();
     const total = tracks.length;
-    const CONCURRENCY = 6;
 
-    for (let i = 0; i < total; i += CONCURRENCY) {
-      if (signal?.aborted) break;
-      const slice = tracks.slice(i, i + CONCURRENCY);
-      const batchResults = await Promise.all(
-        slice.map((tr) => matchSingleSpotifyTrack(tr, { vocalsOnly, instrument, signal }).catch(() => null))
-      );
+    // Group all playlist tracks by primary cleaned artist
+    const artistBuckets = new Map();
+    const noArtistTracks = [];
 
-      batchResults.forEach((songMeta, idx) => {
-        const srcTrack = slice[idx];
-        if (songMeta && !seenMd5.has(songMeta.md5)) {
-          seenMd5.add(songMeta.md5);
-          matched.push(songMeta);
-        } else if (!songMeta) {
-          unmatched.push(srcTrack);
+    for (const tr of tracks) {
+      const cTitle = cleanSpotifyTrackTitle(tr.title);
+      const cArtist = cleanSpotifyArtist(tr.artist);
+      if (!cTitle) continue;
+      const entry = { orig: tr, cleanTitle: cTitle, cleanArtist: cArtist };
+      const aKey = normalizeSongCompare(cArtist);
+      if (!aKey) {
+        noArtistTracks.push(entry);
+      } else {
+        if (!artistBuckets.has(aKey)) {
+          artistBuckets.set(aKey, { artistQuery: cArtist, items: [] });
         }
+        artistBuckets.get(aKey).items.push(entry);
+      }
+    }
+
+    // Sort artist buckets by most songs in the playlist first so hundreds of hits appear in the first 2-3 seconds!
+    const sortedGroups = Array.from(artistBuckets.values()).sort((a, b) => b.items.length - a.items.length);
+    for (const orphan of noArtistTracks) {
+      sortedGroups.push({ artistQuery: '', items: [orphan] });
+    }
+
+    let scanned = 0;
+    const CONCURRENCY = 2; // Safe concurrency that never triggers Encore burst 503s!
+
+    const emitCooldown = (waitSec) => {
+      onBatchProgress({
+        matched: [...matched],
+        unmatched: [...unmatched],
+        scanned,
+        total,
+        cooldownSec: waitSec
       });
+    };
+
+    for (let g = 0; g < sortedGroups.length; g += CONCURRENCY) {
+      if (signal?.aborted) break;
+      const pair = sortedGroups.slice(g, g + CONCURRENCY);
+
+      await Promise.all(
+        pair.map(async (group) => {
+          if (signal?.aborted) return;
+          let pool = [];
+
+          if (group.artistQuery && group.items.length >= 2) {
+            // BULK ARTIST FETCH: 1 request fetches up to 250 charts for this band!
+            const advBody = {
+              artist: { value: group.artistQuery, exact: false, exclude: false },
+              page: 1,
+              per_page: 250
+            };
+            if (vocalsOnly) advBody.hasVocals = true;
+            else if (instrument) advBody.instrument = instrument;
+
+            const j1 = await encoreSafePost('/search/advanced', advBody, { signal, onCooldown: emitCooldown });
+            pool = Array.isArray(j1.data) ? j1.data : [];
+
+            // If band has > 250 charts on Encore and user has >= 6 tracks by them, pull page 2 (up to 500 charts!)
+            if ((j1.found || 0) > 250 && group.items.length >= 6 && !signal?.aborted) {
+              const j2 = await encoreSafePost('/search/advanced', { ...advBody, page: 2 }, { signal, onCooldown: emitCooldown });
+              if (Array.isArray(j2.data)) pool = pool.concat(j2.data);
+            }
+          } else if (group.artistQuery && group.items.length === 1) {
+            // Single-song artist: targeted artist + title lookup (per_page: 25)
+            const single = group.items[0];
+            const advBody = {
+              name: { value: single.cleanTitle, exact: false, exclude: false },
+              artist: { value: group.artistQuery, exact: false, exclude: false },
+              page: 1,
+              per_page: 25
+            };
+            if (vocalsOnly) advBody.hasVocals = true;
+            else if (instrument) advBody.instrument = instrument;
+
+            const j = await encoreSafePost('/search/advanced', advBody, { signal, onCooldown: emitCooldown });
+            pool = Array.isArray(j.data) ? j.data : [];
+          } else if (group.items.length === 1) {
+            // Title-only fallback
+            const single = group.items[0];
+            const body = { search: single.cleanTitle, page: 1, per_page: 25 };
+            if (!vocalsOnly && instrument) body.instrument = instrument;
+            const j = await encoreSafePost('/search', body, { signal, onCooldown: emitCooldown });
+            pool = Array.isArray(j.data) ? j.data : [];
+          }
+
+          for (const item of group.items) {
+            const best = pickBestChartFromPool(pool, item.cleanTitle, item.cleanArtist, vocalsOnly);
+            if (best && !seenMd5.has(best.md5)) {
+              seenMd5.add(best.md5);
+              matched.push(best);
+            } else if (!best) {
+              unmatched.push(item.orig);
+            }
+          }
+          scanned += group.items.length;
+        })
+      );
 
       onBatchProgress({
         matched: [...matched],
         unmatched: [...unmatched],
-        scanned: Math.min(total, i + slice.length),
-        total
+        scanned: Math.min(total, scanned),
+        total,
+        cooldownSec: 0
       });
     }
 

@@ -897,14 +897,19 @@
     if (tab === 'encore') {
       fetchEncoreVocals(currentPage);
     } else if (tab === 'spotify') {
-      currentSongs = spotifyVocalSongs;
+      const filterRow = document.getElementById('vspotify-filter-row');
+      currentSongs = getFilteredVocalSpotifySongs();
       renderSongRows(currentSongs);
       const st = document.getElementById('vsong-status');
-      if (currentSongs.length) {
+      if (spotifyVocalSongs.length) {
+        if (filterRow) filterRow.classList.remove('hidden');
         st.classList.add('hidden');
-        if (!selectedSong || !currentSongs.some((s) => s.id === selectedSong.id)) selectSong(currentSongs[0]);
+        if (!selectedSong || !currentSongs.some((s) => s.id === selectedSong.id)) {
+          if (currentSongs[0]) selectSong(currentSongs[0]);
+        }
       } else {
-        st.textContent = 'PASTE ANY PUBLIC SPOTIFY PLAYLIST LINK ABOVE — BUILDS A SINGSTAR KARAOKE SETLIST WITH ZERO DOWNLOAD UNTIL YOU PRESS TAKE THE MIC.';
+        if (filterRow) filterRow.classList.add('hidden');
+        st.textContent = 'PASTE ANY PUBLIC SPOTIFY PLAYLIST LINK ABOVE (EVEN 1,000+ SONG PLAYLISTS!) — BUILDS A SINGSTAR KARAOKE SETLIST WITH ZERO DOWNLOAD UNTIL YOU PRESS TAKE THE MIC.';
         st.classList.remove('hidden');
       }
     } else if (tab === 'ultrastar') {
@@ -990,51 +995,73 @@
     }
   }
 
+  function buildVocalSongRow(song) {
+    const row = document.createElement('div');
+    row.className = 'song-row' + (selectedSong && selectedSong.id === song.id ? ' selected' : '');
+    row.dataset.songId = song.id;
+
+    const img = document.createElement('img');
+    img.className = 'song-thumb';
+    img.loading = 'lazy';
+    img.src = song.albumArtUrl;
+    img.alt = '';
+    img.onerror = () => { img.src = song.fallbackArtUrl; };
+
+    const isTruePitched = song.source === 'ultrastar_gh' || Boolean(song.notesData?.hasVocals);
+    const best = getBestForSong(song.md5);
+
+    const meta = document.createElement('div');
+    meta.className = 'song-main-meta';
+    meta.innerHTML = `
+      <div class="song-row-title">${escapeHtml(song.name)}</div>
+      <div class="song-row-artist">${escapeHtml(song.artist)}</div>
+      <div class="song-row-sub">
+        <span>${escapeHtml(song.charter || 'ULTRASTAR')}</span>
+        <span>TIME: ${escapeHtml(song.lengthFormatted || '—')}</span>
+      </div>
+    `;
+
+    const right = document.createElement('div');
+    right.className = 'song-right-meta';
+    right.innerHTML = `
+      <span class="vocal-type-tag ${isTruePitched ? 'pitched' : ''}">${isTruePitched ? 'PITCHED VOCALS' : 'LYRIC PITCH'}</span>
+      ${best ? `<span class="pb-mini-badge">${escapeHtml(best.rank)} • ${best.pct}%</span>` : ''}
+    `;
+
+    row.append(img, meta, right);
+    row.addEventListener('click', () => selectSong(song));
+    row.addEventListener('dblclick', () => {
+      selectSong(song);
+      launchSelectedVocalSong();
+    });
+    return row;
+  }
+
   function renderSongRows(songs) {
     const list = document.getElementById('vsong-list');
     list.innerHTML = '';
-
     for (const song of songs) {
-      const row = document.createElement('div');
-      row.className = 'song-row' + (selectedSong && selectedSong.id === song.id ? ' selected' : '');
-      row.dataset.songId = song.id;
-
-      const img = document.createElement('img');
-      img.className = 'song-thumb';
-      img.loading = 'lazy';
-      img.src = song.albumArtUrl;
-      img.alt = '';
-      img.onerror = () => { img.src = song.fallbackArtUrl; };
-
-      const isTruePitched = song.source === 'ultrastar_gh' || Boolean(song.notesData?.hasVocals);
-      const best = getBestForSong(song.md5);
-
-      const meta = document.createElement('div');
-      meta.className = 'song-main-meta';
-      meta.innerHTML = `
-        <div class="song-row-title">${escapeHtml(song.name)}</div>
-        <div class="song-row-artist">${escapeHtml(song.artist)}</div>
-        <div class="song-row-sub">
-          <span>${escapeHtml(song.charter || 'ULTRASTAR')}</span>
-          <span>TIME: ${escapeHtml(song.lengthFormatted || '—')}</span>
-        </div>
-      `;
-
-      const right = document.createElement('div');
-      right.className = 'song-right-meta';
-      right.innerHTML = `
-        <span class="vocal-type-tag ${isTruePitched ? 'pitched' : ''}">${isTruePitched ? 'PITCHED VOCALS' : 'LYRIC PITCH'}</span>
-        ${best ? `<span class="pb-mini-badge">${escapeHtml(best.rank)} • ${best.pct}%</span>` : ''}
-      `;
-
-      row.append(img, meta, right);
-      row.addEventListener('click', () => selectSong(song));
-      row.addEventListener('dblclick', () => {
-        selectSong(song);
-        launchSelectedVocalSong();
-      });
-      list.appendChild(row);
+      list.appendChild(buildVocalSongRow(song));
     }
+  }
+
+  function syncVocalSongRowsIncremental(songs) {
+    const list = document.getElementById('vsong-list');
+    const existing = new Set(Array.from(list.children).map((el) => el.dataset.songId));
+    for (const song of songs) {
+      if (!existing.has(song.id)) {
+        list.appendChild(buildVocalSongRow(song));
+      }
+    }
+  }
+
+  function getFilteredVocalSpotifySongs() {
+    const q = (document.getElementById('vspotify-filter-input')?.value || '').trim().toLowerCase();
+    if (!q) return spotifyVocalSongs;
+    return spotifyVocalSongs.filter((s) =>
+      s.name.toLowerCase().includes(q) ||
+      s.artist.toLowerCase().includes(q)
+    );
   }
 
   function selectSong(song) {
@@ -2393,7 +2420,7 @@
       document.getElementById(`vtab-${id}`).addEventListener('click', () => switchTab(id));
     }
 
-    // Spotify Vocal Karaoke Playlist Builder
+    // Spotify Vocal Karaoke Playlist Builder (Supports 1,000+ Song Playlists!)
     const runVocalSpotify = async (rawInput) => {
       if (spotifyVocalAbort) spotifyVocalAbort.abort();
       spotifyVocalAbort = new AbortController();
@@ -2404,38 +2431,58 @@
       const progFill = document.getElementById('vspotify-progress-fill');
       const stopBtn = document.getElementById('vbtn-spotify-stop');
       const buildBtn = document.getElementById('vbtn-spotify-build');
+      const filterRow = document.getElementById('vspotify-filter-row');
+      const filterIn = document.getElementById('vspotify-filter-input');
       const st = document.getElementById('vsong-status');
+
+      if (filterIn) filterIn.value = '';
+      spotifyVocalSongs = [];
+      if (activeTab === 'spotify') document.getElementById('vsong-list').innerHTML = '';
 
       progWrap.classList.remove('hidden');
       stopBtn.classList.remove('hidden');
       buildBtn.disabled = true;
-      progFill.style.width = '5%';
+      progFill.style.width = '3%';
+
+      const persistVocalSp = () => {
+        try {
+          localStorage.setItem(VOCAL_SPOTIFY_KEY, JSON.stringify({ songs: spotifyVocalSongs.slice(0, 1500) }));
+        } catch (_) {}
+      };
 
       try {
         const { playlistName, tracks } = await window.SngLoader.extractSpotifyPlaylistTracks(rawInput, (msg) => {
           progTxt.textContent = msg;
         });
-        progTxt.textContent = `SCANNING "${playlistName.toUpperCase()}" (${tracks.length} TRACKS) FOR PITCHED VOCALS...`;
+        progTxt.textContent = `LOADED ALL ${tracks.length.toLocaleString()} TRACKS FROM "${playlistName.toUpperCase()}" — BULK-MATCHING VOCALS...`;
 
         await window.SngLoader.matchPlaylistToEncore(tracks, {
           vocalsOnly: true,
           signal,
-          onBatchProgress: ({ matched, scanned, total }) => {
+          onBatchProgress: ({ matched, scanned, total, cooldownSec }) => {
             spotifyVocalSongs = matched;
-            currentSongs = matched;
             progFill.style.width = `${Math.round((scanned / Math.max(1, total)) * 100)}%`;
-            progTxt.textContent = `${playlistName.toUpperCase()}: MATCHED ${matched.length} KARAOKE VOCAL TRACKS (${scanned}/${total} SCANNED)`;
+            const coolMsg = cooldownSec > 0 ? ` • ENCORE COOLDOWN ${cooldownSec}S (SING ANY TRACK NOW!)` : '';
+            progTxt.textContent = `${playlistName.toUpperCase()}: MATCHED ${matched.length} KARAOKE VOCAL TRACKS (${scanned}/${total} SCANNED)${coolMsg}`;
+
+            if (matched.length > 0 && filterRow) filterRow.classList.remove('hidden');
+            persistVocalSp();
+
             if (activeTab === 'spotify' && matched.length > 0) {
               st.classList.add('hidden');
-              renderSongRows(matched);
-              if (!selectedSong || !matched.some((s) => s.id === selectedSong.id)) selectSong(matched[0]);
+              const filtered = getFilteredVocalSpotifySongs();
+              currentSongs = filtered;
+              if (filterIn && filterIn.value.trim()) renderSongRows(filtered);
+              else syncVocalSongRowsIncremental(matched);
+
+              if (!selectedSong || !spotifyVocalSongs.some((s) => s.id === selectedSong.id)) {
+                if (filtered[0]) selectSong(filtered[0]);
+              }
             }
           }
         });
 
-        try {
-          localStorage.setItem(VOCAL_SPOTIFY_KEY, JSON.stringify({ songs: spotifyVocalSongs.slice(0, 300) }));
-        } catch (_) {}
+        persistVocalSp();
 
         if (!spotifyVocalSongs.length) {
           st.textContent = 'NO PITCHED VOCAL CHARTS MATCHED THOSE TRACKS — TRY ANOTHER ROCK / POP PLAYLIST.';
@@ -2463,6 +2510,12 @@
     document.getElementById('vbtn-spotify-paste-run').addEventListener('click', () => {
       const txt = document.getElementById('vspotify-paste-area').value;
       if (txt.trim()) runVocalSpotify(txt);
+    });
+    document.getElementById('vspotify-filter-input').addEventListener('input', () => {
+      if (activeTab === 'spotify') {
+        currentSongs = getFilteredVocalSpotifySongs();
+        renderSongRows(currentSongs);
+      }
     });
     for (const spChip of document.querySelectorAll('.vspotify-chip')) {
       spChip.addEventListener('click', () => {

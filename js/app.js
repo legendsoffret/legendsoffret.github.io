@@ -166,15 +166,18 @@
       fetchOnlinePage(currentPage);
     } else if (tab === 'spotify') {
       const st = document.getElementById('song-list-status');
-      currentSongs = spotifySongs;
+      const filterBox = document.getElementById('spotify-filter-row');
+      currentSongs = getFilteredSpotifySongs();
       renderSongList(currentSongs);
-      if (currentSongs.length) {
+      if (spotifySongs.length) {
+        if (filterBox) filterBox.classList.remove('hidden');
         st.classList.add('hidden');
         if (!selectedSong || !currentSongs.some((s) => s.id === selectedSong.id)) {
-          selectSongItem(currentSongs[0]);
+          if (currentSongs[0]) selectSongItem(currentSongs[0]);
         }
       } else {
-        st.textContent = 'PASTE ANY PUBLIC SPOTIFY PLAYLIST LINK ABOVE (OR PICK A PRESET) — MATCHES CHARTS WITH ZERO DOWNLOAD UNTIL YOU PRESS HIT THE STAGE.';
+        if (filterBox) filterBox.classList.add('hidden');
+        st.textContent = 'PASTE ANY PUBLIC SPOTIFY PLAYLIST LINK ABOVE (EVEN 1,000+ SONG PLAYLISTS!) — MATCHES ALL TRACKS WITH ZERO DOWNLOAD UNTIL YOU PRESS HIT THE STAGE.';
         st.classList.remove('hidden');
       }
     } else if (tab === 'builtin') {
@@ -245,52 +248,78 @@
     }
   }
 
+  function buildSongRowElement(song) {
+    const row = document.createElement('div');
+    row.className = 'song-row' + (selectedSong && selectedSong.id === song.id ? ' selected' : '');
+    row.dataset.songId = song.id;
+
+    const img = document.createElement('img');
+    img.className = 'song-thumb';
+    img.loading = 'lazy';
+    img.src = song.albumArtUrl;
+    img.alt = '';
+    img.onerror = () => { img.src = song.fallbackArtUrl; };
+
+    const metaDiv = document.createElement('div');
+    metaDiv.className = 'song-main-meta';
+    const maxNps = getSongMaxNps(song);
+    metaDiv.innerHTML = `
+      <div class="song-row-title">${escapeHtml(song.name)}</div>
+      <div class="song-row-artist">${escapeHtml(song.artist)}</div>
+      <div class="song-row-sub">
+        <span>CHARTER: ${escapeHtml(song.charter)}</span>
+        <span>TIME: ${escapeHtml(song.lengthFormatted || '—')}</span>
+        ${maxNps ? `<span>PEAK: ${maxNps} NPS</span>` : ''}
+      </div>
+    `;
+
+    const rightDiv = document.createElement('div');
+    rightDiv.className = 'song-right-meta';
+    const tierHtml = formatDifficultyTierHtml(song.diffGuitar);
+    const best = getBestScoreForSong(song.md5);
+    rightDiv.innerHTML = `
+      <span class="skull-tier">${tierHtml}</span>
+      ${best ? `<span class="pb-mini-badge">${best.fc ? 'FC ' : best.stars + '* '}${best.pct}%</span>` : ''}
+    `;
+
+    row.append(img, metaDiv, rightDiv);
+    row.addEventListener('click', () => selectSongItem(song));
+    row.addEventListener('dblclick', () => {
+      selectSongItem(song);
+      handlePlaySelectedSong();
+    });
+    return row;
+  }
+
   function renderSongList(songs) {
     const listEl = document.getElementById('song-list');
     listEl.innerHTML = '';
-
     for (const song of songs) {
-      const row = document.createElement('div');
-      row.className = 'song-row' + (selectedSong && selectedSong.id === song.id ? ' selected' : '');
-      row.dataset.songId = song.id;
-
-      const img = document.createElement('img');
-      img.className = 'song-thumb';
-      img.loading = 'lazy';
-      img.src = song.albumArtUrl;
-      img.alt = '';
-      img.onerror = () => { img.src = song.fallbackArtUrl; };
-
-      const metaDiv = document.createElement('div');
-      metaDiv.className = 'song-main-meta';
-      const maxNps = getSongMaxNps(song);
-      metaDiv.innerHTML = `
-        <div class="song-row-title">${escapeHtml(song.name)}</div>
-        <div class="song-row-artist">${escapeHtml(song.artist)}</div>
-        <div class="song-row-sub">
-          <span>CHARTER: ${escapeHtml(song.charter)}</span>
-          <span>TIME: ${escapeHtml(song.lengthFormatted || '—')}</span>
-          ${maxNps ? `<span>PEAK: ${maxNps} NPS</span>` : ''}
-        </div>
-      `;
-
-      const rightDiv = document.createElement('div');
-      rightDiv.className = 'song-right-meta';
-      const tierHtml = formatDifficultyTierHtml(song.diffGuitar);
-      const best = getBestScoreForSong(song.md5);
-      rightDiv.innerHTML = `
-        <span class="skull-tier">${tierHtml}</span>
-        ${best ? `<span class="pb-mini-badge">${best.fc ? 'FC ' : best.stars + '* '}${best.pct}%</span>` : ''}
-      `;
-
-      row.append(img, metaDiv, rightDiv);
-      row.addEventListener('click', () => selectSongItem(song));
-      row.addEventListener('dblclick', () => {
-        selectSongItem(song);
-        handlePlaySelectedSong();
-      });
-      listEl.appendChild(row);
+      listEl.appendChild(buildSongRowElement(song));
     }
+  }
+
+  /**
+   * Append newly matched Spotify rows in-place without resetting scroll position!
+   */
+  function syncSongListIncremental(songs) {
+    const listEl = document.getElementById('song-list');
+    const existingIds = new Set(Array.from(listEl.children).map((el) => el.dataset.songId));
+    for (const song of songs) {
+      if (!existingIds.has(song.id)) {
+        listEl.appendChild(buildSongRowElement(song));
+      }
+    }
+  }
+
+  function getFilteredSpotifySongs() {
+    const q = (document.getElementById('spotify-filter-input')?.value || '').trim().toLowerCase();
+    if (!q) return spotifySongs;
+    return spotifySongs.filter((s) =>
+      s.name.toLowerCase().includes(q) ||
+      s.artist.toLowerCase().includes(q) ||
+      (s.album || '').toLowerCase().includes(q)
+    );
   }
 
   function highlightSelectedRow() {
@@ -690,49 +719,71 @@
     const progFill = document.getElementById('spotify-progress-fill');
     const stopBtn = document.getElementById('btn-spotify-stop');
     const buildBtn = document.getElementById('btn-spotify-build');
+    const filterBox = document.getElementById('spotify-filter-row');
+    const filterIn = document.getElementById('spotify-filter-input');
     const st = document.getElementById('song-list-status');
+
+    if (filterIn) filterIn.value = '';
+    spotifySongs = [];
+    if (activeTab === 'spotify') {
+      document.getElementById('song-list').innerHTML = '';
+    }
 
     progWrap.classList.remove('hidden');
     stopBtn.classList.remove('hidden');
     buildBtn.disabled = true;
-    progFill.style.width = '5%';
+    progFill.style.width = '3%';
+
+    const persistSpotifyCache = () => {
+      try {
+        localStorage.setItem(SPOTIFY_CACHE_KEY, JSON.stringify({
+          title: spotifyPlaylistTitle,
+          songs: spotifySongs.slice(0, 1500)
+        }));
+      } catch (_) {}
+    };
 
     try {
       const { playlistName, tracks } = await window.SngLoader.extractSpotifyPlaylistTracks(rawInput, (msg) => {
         progTxt.textContent = msg;
       });
       spotifyPlaylistTitle = playlistName;
-      progTxt.textContent = `FOUND ${tracks.length} TRACKS IN "${playlistName.toUpperCase()}" — MATCHING ENCORE CHARTS...`;
+      progTxt.textContent = `LOADED ALL ${tracks.length.toLocaleString()} TRACKS FROM "${playlistName.toUpperCase()}" — BULK-MATCHING ENCORE...`;
 
       const instrument = document.getElementById('filter-instrument')?.value || 'guitar';
       await window.SngLoader.matchPlaylistToEncore(tracks, {
         vocalsOnly: false,
         instrument,
         signal,
-        onBatchProgress: ({ matched, scanned, total }) => {
+        onBatchProgress: ({ matched, scanned, total, cooldownSec }) => {
           spotifySongs = matched;
-          currentSongs = matched;
           const pct = Math.round((scanned / Math.max(1, total)) * 100);
           progFill.style.width = `${pct}%`;
-          progTxt.textContent = `${playlistName.toUpperCase()}: MATCHED ${matched.length} PLAYABLE CHARTS (${scanned}/${total} SCANNED)`;
-          if (activeTab === 'spotify') {
-            if (matched.length > 0) {
-              st.classList.add('hidden');
-              renderSongList(matched);
-              if (!selectedSong || !matched.some((s) => s.id === selectedSong.id)) {
-                selectSongItem(matched[0]);
-              }
+          const coolMsg = cooldownSec > 0
+            ? ` • ENCORE API COOLDOWN ${cooldownSec}S (PLAY ANY MATCHED TRACK NOW!)`
+            : '';
+          progTxt.textContent = `${playlistName.toUpperCase()}: MATCHED ${matched.length} PLAYABLE CHARTS (${scanned}/${total} SCANNED)${coolMsg}`;
+
+          if (matched.length > 0 && filterBox) filterBox.classList.remove('hidden');
+          persistSpotifyCache();
+
+          if (activeTab === 'spotify' && matched.length > 0) {
+            st.classList.add('hidden');
+            const filtered = getFilteredSpotifySongs();
+            currentSongs = filtered;
+            if (filterIn && filterIn.value.trim()) {
+              renderSongList(filtered);
+            } else {
+              syncSongListIncremental(matched);
+            }
+            if (!selectedSong || !spotifySongs.some((s) => s.id === selectedSong.id)) {
+              if (filtered[0]) selectSongItem(filtered[0]);
             }
           }
         }
       });
 
-      try {
-        localStorage.setItem(SPOTIFY_CACHE_KEY, JSON.stringify({
-          title: spotifyPlaylistTitle,
-          songs: spotifySongs.slice(0, 300)
-        }));
-      } catch (_) {}
+      persistSpotifyCache();
 
       if (!spotifySongs.length) {
         st.textContent = 'NO MATCHING GUITAR CHARTS FOUND ON ENCORE FOR THOSE TRACKS — TRY A ROCK / POP / METAL PLAYLIST.';
@@ -907,6 +958,12 @@
     document.getElementById('btn-spotify-paste-run').addEventListener('click', () => {
       const txt = document.getElementById('spotify-paste-area').value;
       if (txt.trim()) runSpotifyPlaylistBuild(txt);
+    });
+    document.getElementById('spotify-filter-input').addEventListener('input', () => {
+      if (activeTab === 'spotify') {
+        currentSongs = getFilteredSpotifySongs();
+        renderSongList(currentSongs);
+      }
     });
     for (const spChip of document.querySelectorAll('.spotify-preset-chip')) {
       spChip.addEventListener('click', () => {
