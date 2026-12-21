@@ -1186,16 +1186,61 @@ input[type="range"] {
   max-width: 46vw;
 }
 
+.hud-lyrics-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-height: 46px;
+}
+
 .hud-lyrics {
   font-family: var(--font-poster);
-  font-size: 21px;
+  font-size: 22px;
   font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 1px;
+  letter-spacing: 0.8px;
   color: var(--paper-bone);
   text-align: center;
   text-shadow: -2px -2px 0 #000, 2px -2px 0 #000, -2px 2px 0 #000, 3px 4px 0 #000;
   min-height: 26px;
+}
+
+.hud-lyrics .lyr-sung {
+  color: #d8c39e;
+}
+
+.hud-lyrics .lyr-active {
+  color: #ffe066;
+  text-shadow:
+    -2px -2px 0 #000,
+     2px -2px 0 #000,
+     0    0  14px rgba(255, 210, 60, 0.95),
+     0    0  26px rgba(217, 91, 22, 0.75);
+  display: inline-block;
+  transform: translateY(-1px) scale(1.06);
+}
+
+body.sp-active .hud-lyrics .lyr-active {
+  color: #70f3ff;
+  text-shadow:
+    -2px -2px 0 #000,
+     2px -2px 0 #000,
+     0    0  16px rgba(56, 232, 255, 0.98);
+}
+
+.hud-lyrics .lyr-pending {
+  color: rgba(244, 238, 226, 0.86);
+}
+
+.hud-lyrics-next {
+  font-family: var(--font-poster);
+  font-size: 14.5px;
+  font-weight: 500;
+  letter-spacing: 0.7px;
+  color: rgba(205, 198, 186, 0.46);
+  text-align: center;
+  text-shadow: 1px 2px 3px rgba(0, 0, 0, 0.92);
+  min-height: 18px;
 }
 
 .hud-section {
@@ -1993,6 +2038,72 @@ input[type="range"] {
   flex-direction: column;
   gap: 5px;
 }
+.setting-block.two-sliders {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+
+.pause-practice-box {
+  background: #0d0a09;
+  border: 2px solid #3c3027;
+  padding: 8px 10px;
+  margin-bottom: 12px;
+  text-align: left;
+}
+.pause-practice-box label {
+  display: block;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 1.2px;
+  color: var(--brass-gold);
+  margin-bottom: 5px;
+}
+.pause-sec-row {
+  display: flex;
+  gap: 8px;
+}
+
+.scores-list-box {
+  max-height: 360px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.score-record-row {
+  background: #0e0b0a;
+  border: 2px solid #382d25;
+  border-left: 6px solid var(--brass-gold);
+  padding: 8px 12px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+.score-rec-left strong {
+  display: block;
+  font-size: 15px;
+  color: var(--paper-bone);
+}
+.score-rec-left span {
+  font-size: 11.5px;
+  color: var(--paper-aged);
+}
+.score-rec-right {
+  text-align: right;
+}
+.score-rec-right strong {
+  display: block;
+  font-size: 18px;
+  color: var(--brass-bright);
+}
+.score-rec-right span {
+  font-size: 11.5px;
+  color: var(--fret-green);
+  font-weight: 700;
+}
+
 .setting-head {
   display: flex;
   justify-content: space-between;
@@ -2081,6 +2192,10 @@ input[type="range"] {
       <button id="btn-control-mode-pill" class="amp-switch-btn" title="Toggle between Guitar Strum and Auto-Strum">
         <span class="led-dot" id="mode-led"></span>
         <span>PICK MODE: <strong id="lbl-control-mode">STRUM</strong></span>
+      </button>
+      <button id="btn-open-scores" class="amp-btn">
+        <svg class="ico"><use href="#ico-star"/></svg>
+        <span>RECORDS</span>
       </button>
       <button id="btn-open-controls" class="amp-btn">
         <svg class="ico"><use href="#ico-guitar"/></svg>
@@ -2346,9 +2461,12 @@ input[type="range"] {
   <section id="screen-game" class="screen">
     <canvas id="game-canvas"></canvas>
 
-    <!-- Center Lyrics & Solo Banner -->
+    <!-- Center Karaoke Lyrics (Active Word Highlight + Next Line Preview) & Solo Banner -->
     <div class="hud-top-center">
-      <div id="hud-lyrics" class="hud-lyrics"></div>
+      <div id="hud-lyrics-box" class="hud-lyrics-box">
+        <div id="hud-lyrics" class="hud-lyrics"></div>
+        <div id="hud-lyrics-next" class="hud-lyrics-next"></div>
+      </div>
       <div id="hud-section" class="hud-section hidden"></div>
       <div id="hud-solo-box" class="hud-solo-box hidden">
         <div class="solo-header">GUITAR SOLO</div>
@@ -2448,9 +2566,16 @@ input[type="range"] {
       <div class="overlay-box">
         <h2>SHOW PAUSED</h2>
         <p id="pause-song-name" class="overlay-sub"></p>
+        <div class="pause-practice-box" id="pause-practice-box">
+          <label for="pause-section-select">JUMP TO SECTION (PRACTICE)</label>
+          <div class="pause-sec-row">
+            <select id="pause-section-select" class="gh-select full"></select>
+            <button id="btn-pause-jump" class="gh-stamp-btn">GO</button>
+          </div>
+        </div>
         <div class="overlay-menu">
           <button id="btn-pause-resume" class="gh-slab primary"><span class="slab-body"><span class="slab-title">RESUME</span></span></button>
-          <button id="btn-pause-restart" class="gh-slab"><span class="slab-body"><span class="slab-title">RESTART SONG</span></span></button>
+          <button id="btn-pause-restart" class="gh-slab"><span class="slab-body"><span class="slab-title">RESTART FULL SONG</span></span></button>
           <button id="btn-pause-controls" class="gh-slab"><span class="slab-body"><span class="slab-title">CHANGE CONTROLS</span></span></button>
           <button id="btn-pause-settings" class="gh-slab"><span class="slab-body"><span class="slab-title">AUDIO &amp; SYNC</span></span></button>
           <button id="btn-pause-quit" class="gh-slab danger"><span class="slab-body"><span class="slab-title">QUIT TO SETLIST</span></span></button>
@@ -2625,26 +2750,55 @@ input[type="range"] {
 
         <div class="setting-block">
           <div class="setting-head">
-            <label for="opt-master-vol">MASTER AMP GAIN</label>
+            <label for="opt-master-vol">MASTER MUSIC VOLUME</label>
             <strong id="val-master-vol">85%</strong>
           </div>
           <input type="range" id="opt-master-vol" min="0" max="100" step="5" value="85" />
         </div>
 
-        <div class="setting-block">
-          <div class="setting-head">
-            <label for="opt-sfx-vol">FRET CLACK &amp; CROWD FX</label>
-            <strong id="val-sfx-vol">75%</strong>
+        <div class="setting-block two-sliders">
+          <div>
+            <div class="setting-head">
+              <label for="opt-sfx-vol">MISSED FRET GUITAR FX</label>
+              <strong id="val-sfx-vol">65%</strong>
+            </div>
+            <input type="range" id="opt-sfx-vol" min="0" max="100" step="5" value="65" />
           </div>
-          <input type="range" id="opt-sfx-vol" min="0" max="100" step="5" value="75" />
+          <div>
+            <div class="setting-head">
+              <label for="opt-sp-vol">STAR POWER &amp; THUNDER FX</label>
+              <strong id="val-sp-vol">35%</strong>
+            </div>
+            <input type="range" id="opt-sp-vol" min="0" max="100" step="5" value="35" />
+          </div>
+        </div>
+
+        <div class="setting-block two-sliders">
+          <div>
+            <div class="setting-head">
+              <label for="opt-ui-vol">LOBBY &amp; BUTTON SOUNDS</label>
+              <strong id="val-ui-vol">60%</strong>
+            </div>
+            <input type="range" id="opt-ui-vol" min="0" max="100" step="5" value="60" />
+          </div>
+          <div>
+            <div class="setting-head">
+              <label for="opt-highway-speed">DEFAULT NOTE SPEED</label>
+              <strong id="val-highway-speed">7</strong>
+            </div>
+            <input type="range" id="opt-highway-speed" min="3" max="15" step="1" value="7" />
+          </div>
         </div>
 
         <div class="setting-block">
           <div class="setting-head">
-            <label for="opt-highway-speed">DEFAULT HYPERSPEED (NOTE SPEED)</label>
-            <strong id="val-highway-speed">7</strong>
+            <label for="opt-neck-theme">FRETBOARD NECK STYLE</label>
           </div>
-          <input type="range" id="opt-highway-speed" min="3" max="15" step="1" value="7" />
+          <select id="opt-neck-theme" class="gh-select full">
+            <option value="rosewood" selected>ROSEWOOD CLASSIC (DEFAULT)</option>
+            <option value="ebony">OBSIDIAN EBONY STEALTH</option>
+            <option value="translucent">TRANSLUCENT STAGE GLASS (65%)</option>
+          </select>
         </div>
 
         <div class="setting-toggles-grid">
@@ -2673,13 +2827,30 @@ input[type="range"] {
     </div>
   </div>
 
+  <!-- ==================== MODAL 3: HIGH-SCORE HALL OF FAME ==================== -->
+  <div id="modal-scores" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-window">
+      <div class="modal-header">
+        <div>
+          <h2>TOUR RECORDS &amp; HIGH SCORES</h2>
+          <p class="modal-sub">YOUR PERSONAL BEST RUNS SAVED IN THIS BROWSER.</p>
+        </div>
+        <button id="btn-close-scores" class="modal-close-btn">X</button>
+      </div>
+      <div id="scores-list-box" class="scores-list-box"></div>
+      <div class="modal-footer">
+        <button id="btn-done-scores" class="gh-stamp-btn primary">CLOSE</button>
+      </div>
+    </div>
+  </div>
+
   <script>
 /* ==========================================================================
-   LEGENDS OF FRET — Authentic Guitar Hero WebAudio Engine & Stage FX
-   - Hardware outputLatency sync & silent dummy-stem detection
-   - High-voltage Tesla lightning crack & arc sizzle on Star Power phrase award
-   - Massive thunderbolt boom + stadium crowd roar on Star Power deployment
-   - Tube-amp palm-mute chugs on 2x/3x/4x multiplier ups & guitar bad-note clank
+   LEGENDS OF FRET — Authentic Guitar Hero WebAudio Engine & Physical Guitar FX
+   - Karplus-Strong physically-modeled electric guitar string flubs (miss/overstrum)
+   - Dedicated gain channels: Music, Miss Guitar FX, Star Power Thunder FX, Lobby UI FX
+   - Natural full-outro playback (never cuts songs off early; smooths hard-cut files)
+   - Tactile Guitar Hero lobby/hub pick-hover, chord-select, back & stage-launch SFX
    ========================================================================== */
 
 (function () {
@@ -2687,21 +2858,28 @@ input[type="range"] {
 
   let ctx = null;
   let masterGain = null;
-  let sfxGain = null;
+  let missSfxGain = null;
+  let spSfxGain = null;
+  let uiSfxGain = null;
   let playerStemGain = null;
   let backingStemGain = null;
+
   let whiteNoiseBuf = null;
   let pinkNoiseBuf = null;
   let hardClipCurve = null;
+  let guitarMissBuffers = []; // 5 pre-rendered Karplus-Strong muted electric guitar flubs!
 
   let masterVolume = 0.85;
-  let sfxVolume = 0.78;
+  let missSfxVolume = 0.65;
+  let spSfxVolume = 0.35;  // Quieter default so Star Power never overpowers the song!
+  let uiSfxVolume = 0.60;
   let muteTrackOnMiss = true;
 
   let decodedStems = [];
   let activeSources = [];
   let activeInstrument = 'guitar';
   let hasDedicatedPlayerStem = false;
+  let endedSourceCount = 0;
 
   let playbackRate = 1.0;
   let isPlaying = false;
@@ -2710,6 +2888,8 @@ input[type="range"] {
   let pausedAtSongTime = -2.0;
   let songDurationSec = 0;
   let lastWhammySparkSfxTime = 0;
+  let lastHoverSfxTime = 0;
+  let lastMissIdx = -1;
 
   const PRE_ROLL_SEC = 2.0;
 
@@ -2730,37 +2910,20 @@ input[type="range"] {
       backingStemGain.gain.value = 1.0;
       backingStemGain.connect(masterGain);
 
-      sfxGain = ctx.createGain();
-      sfxGain.gain.value = sfxVolume;
-      sfxGain.connect(ctx.destination);
+      missSfxGain = ctx.createGain();
+      missSfxGain.gain.value = missSfxVolume;
+      missSfxGain.connect(ctx.destination);
 
-      // Build 2.0s white noise & pink noise buffers for realistic thunder, lightning arcs & stadium crowd roar!
-      const sr = ctx.sampleRate;
-      const len = Math.floor(sr * 2.0);
-      whiteNoiseBuf = ctx.createBuffer(1, len, sr);
-      pinkNoiseBuf = ctx.createBuffer(1, len, sr);
-      const wData = whiteNoiseBuf.getChannelData(0);
-      const pData = pinkNoiseBuf.getChannelData(0);
+      spSfxGain = ctx.createGain();
+      spSfxGain.gain.value = spSfxVolume;
+      spSfxGain.connect(ctx.destination);
 
-      let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
-      for (let i = 0; i < len; i++) {
-        const white = Math.random() * 2 - 1;
-        wData[i] = white;
-        b0 = 0.99886 * b0 + white * 0.0555179;
-        b1 = 0.99332 * b1 + white * 0.0750759;
-        b2 = 0.96900 * b2 + white * 0.1538520;
-        b3 = 0.86650 * b3 + white * 0.3104856;
-        b4 = 0.55000 * b4 + white * 0.5329522;
-        b5 = -0.7616 * b5 - white * 0.0168980;
-        pData[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + white * 0.5362) * 0.11;
-        b6 = white * 0.115926;
-      }
+      uiSfxGain = ctx.createGain();
+      uiSfxGain.gain.value = uiSfxVolume;
+      uiSfxGain.connect(ctx.destination);
 
-      hardClipCurve = new Float32Array(256);
-      for (let i = 0; i < 256; i++) {
-        const x = (i / 128) - 1;
-        hardClipCurve[i] = Math.tanh(x * 4.8);
-      }
+      buildNoiseAndDistortion();
+      buildKarplusStrongGuitarFlubs();
     }
     if (ctx.state === 'suspended') {
       ctx.resume();
@@ -2768,6 +2931,133 @@ input[type="range"] {
     return ctx;
   }
 
+  function buildNoiseAndDistortion() {
+    const sr = ctx.sampleRate;
+    const len = Math.floor(sr * 2.0);
+    whiteNoiseBuf = ctx.createBuffer(1, len, sr);
+    pinkNoiseBuf = ctx.createBuffer(1, len, sr);
+    const wData = whiteNoiseBuf.getChannelData(0);
+    const pData = pinkNoiseBuf.getChannelData(0);
+
+    let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
+    for (let i = 0; i < len; i++) {
+      const white = Math.random() * 2 - 1;
+      wData[i] = white;
+      b0 = 0.99886 * b0 + white * 0.0555179;
+      b1 = 0.99332 * b1 + white * 0.0750759;
+      b2 = 0.96900 * b2 + white * 0.1538520;
+      b3 = 0.86650 * b3 + white * 0.3104856;
+      b4 = 0.55000 * b4 + white * 0.5329522;
+      b5 = -0.7616 * b5 - white * 0.0168980;
+      pData[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + white * 0.5362) * 0.11;
+      b6 = white * 0.115926;
+    }
+
+    hardClipCurve = new Float32Array(256);
+    for (let i = 0; i < 256; i++) {
+      const x = (i / 128) - 1;
+      hardClipCurve[i] = Math.tanh(x * 3.8);
+    }
+  }
+
+  /**
+   * Synthesize 5 realistic physically-modeled (Karplus-Strong) badly-fretted
+   * electric guitar string plucks & muted pick-rakes through tube amp + 4x12 cab filtering!
+   */
+  function buildKarplusStrongGuitarFlubs() {
+    const sr = ctx.sampleRate;
+    const recipes = [
+      // 1. Low E + A string half-muted power-chord flub
+      { strings: [{ freq: 86.5, delayMs: 0, damp: 0.958 }, { freq: 119.0, delayMs: 6, damp: 0.942 }], drive: 2.8 },
+      // 2. A-string fret-buzz choke (classic GH sour dead note)
+      { strings: [{ freq: 111.5, delayMs: 0, damp: 0.952 }, { freq: 151.0, delayMs: 5, damp: 0.935 }], drive: 3.0 },
+      // 3. D + G string mis-fretted sour double-stop
+      { strings: [{ freq: 144.0, delayMs: 0, damp: 0.954 }, { freq: 187.5, delayMs: 4, damp: 0.940 }], drive: 2.6 },
+      // 4. Palm-choked 3-string pick rake (chk-chk-twunk!)
+      { strings: [{ freq: 97.0, delayMs: 0, damp: 0.946 }, { freq: 138.0, delayMs: 7, damp: 0.938 }, { freq: 193.0, delayMs: 13, damp: 0.928 }], drive: 2.9 },
+      // 5. Low F# sour slip-off fret rattle
+      { strings: [{ freq: 93.5, delayMs: 0, damp: 0.956 }, { freq: 131.0, delayMs: 5, damp: 0.936 }], drive: 2.8 }
+    ];
+
+    guitarMissBuffers = recipes.map((rec) => {
+      const durSec = 0.25;
+      const total = Math.floor(sr * durSec);
+      const buf = ctx.createBuffer(1, total, sr);
+      const out = buf.getChannelData(0);
+
+      for (const st of rec.strings) {
+        const startIdx = Math.floor((st.delayMs / 1000) * sr);
+        const period = Math.max(20, Math.floor(sr / st.freq));
+        const ring = new Float32Array(period);
+
+        // Excite guitar string with shaped pick transient (warm low-mid pluck + pick edge)
+        let prevExc = 0;
+        for (let i = 0; i < period; i++) {
+          const w = Math.random() * 2 - 1;
+          const shaped = 0.65 * w + 0.35 * prevExc;
+          prevExc = w;
+          // Pluck position comb shape (simulates picking near bridge pickup!)
+          const posEnv = Math.sin((i / period) * Math.PI);
+          ring[i] = shaped * (0.65 + 0.35 * posEnv);
+        }
+
+        let rIdx = 0;
+        for (let n = startIdx; n < total; n++) {
+          const nextIdx = (rIdx + 1) % period;
+          let cur = ring[rIdx];
+
+          // Fret-wire buzz rattle on initial large string excursion
+          if (Math.abs(cur) > 0.42) {
+            cur = cur * 0.84 + Math.sign(cur) * 0.09;
+          }
+
+          // Finger-choked Karplus-Strong 2-point lowpass damping loop
+          const fed = st.damp * (0.56 * cur + 0.44 * ring[nextIdx]);
+          ring[rIdx] = fed;
+          rIdx = nextIdx;
+
+          out[n] += cur * 0.72;
+        }
+      }
+
+      // Pass summed guitar strings through warm tube amp overdrive + 4x12 guitar speaker cab filter
+      // (Highpass 95 Hz + lowpass speaker cone roll-off around 3.3 kHz so there's zero digital fizz!)
+      let lp1 = 0;
+      let lp2 = 0;
+      let hpPrevIn = 0;
+      let hpPrevOut = 0;
+      const lpCoeff = Math.exp((-2 * Math.PI * 3200) / sr);
+      const hpCoeff = 0.986;
+
+      for (let i = 0; i < total; i++) {
+        const t = i / sr;
+        const envOut = i > total - 1200 ? (total - i) / 1200 : 1.0;
+
+        // Tube saturation
+        const driven = Math.tanh(out[i] * rec.drive);
+
+        // Highpass ~95Hz (remove DC / sub mud)
+        const hp = hpCoeff * (hpPrevOut + driven - hpPrevIn);
+        hpPrevIn = driven;
+        hpPrevOut = hp;
+
+        // 2-pole 3.2kHz Guitar Cabinet Speaker Roll-Off
+        lp1 = (1 - lpCoeff) * hp + lpCoeff * lp1;
+        lp2 = (1 - lpCoeff) * lp1 + lpCoeff * lp2;
+
+        // Add subtle initial 12ms plastic pick-against-wound-string click
+        const pickClick = t < 0.012 ? (Math.random() * 2 - 1) * Math.exp(-t * 320) * 0.22 : 0;
+
+        out[i] = (lp2 * 0.78 + pickClick) * envOut;
+      }
+
+      return buf;
+    });
+  }
+
+  /**
+   * Check whether a decoded stem actually contains audible music (filters out silent EOF dummy files)
+   */
   function checkBufferAudible(audioBuffer) {
     if (!audioBuffer || audioBuffer.length === 0) return false;
     const ch0 = audioBuffer.getChannelData(0);
@@ -2786,6 +3076,49 @@ input[type="range"] {
     return peak > 0.012 && rms > 0.0008;
   }
 
+  /**
+   * Smoothly feather ONLY the final 1.4s of an AudioBuffer if the charter chopped
+   * the audio file abruptly while loud music was still playing!
+   * (Preserves natural fade-outs untouched, while fixing hard-cut custom tracks!)
+   */
+  function smoothAbruptEndingIfNeeded(audioBuffer) {
+    if (!audioBuffer || audioBuffer.duration < 5) return;
+    const sr = audioBuffer.sampleRate;
+    const len = audioBuffer.length;
+    const tailCheckSamples = Math.min(len, Math.floor(sr * 0.18));
+
+    let tailSumSq = 0;
+    const ch0 = audioBuffer.getChannelData(0);
+    for (let i = len - tailCheckSamples; i < len; i += 8) {
+      tailSumSq += ch0[i] * ch0[i];
+    }
+    const tailRms = Math.sqrt(tailSumSq / Math.max(1, tailCheckSamples / 8));
+
+    // If the very last 180ms of the file is still loud (RMS > 0.028), apply a smooth 1.5s cosine fade-out
+    // so the file never clicks or slams off mid-chord!
+    if (tailRms > 0.028) {
+      const fadeSamples = Math.min(len, Math.floor(sr * 1.5));
+      const fadeStart = len - fadeSamples;
+      for (let ch = 0; ch < audioBuffer.numberOfChannels; ch++) {
+        const data = audioBuffer.getChannelData(ch);
+        for (let i = 0; i < fadeSamples; i++) {
+          const prog = i / fadeSamples;
+          const gain = 0.5 * (1 + Math.cos(Math.PI * prog));
+          data[fadeStart + i] *= gain;
+        }
+      }
+    } else {
+      // Even on naturally faded tracks, zero the last 15ms to prevent any codec frame-boundary pop
+      const microFade = Math.min(len, Math.floor(sr * 0.015));
+      for (let ch = 0; ch < audioBuffer.numberOfChannels; ch++) {
+        const data = audioBuffer.getChannelData(ch);
+        for (let i = 0; i < microFade; i++) {
+          data[len - 1 - i] *= (i / microFade);
+        }
+      }
+    }
+  }
+
   async function prepareSongAudio(audioFiles, preDecodedStems = null, fallbackDurationSec = 120) {
     ensureContext();
     stopPlayback();
@@ -2793,13 +3126,15 @@ input[type="range"] {
     songDurationSec = fallbackDurationSec;
 
     if (Array.isArray(preDecodedStems) && preDecodedStems.length > 0) {
-      decodedStems = preDecodedStems.map((s) => ({
-        ...s,
-        isAudible: checkBufferAudible(s.buffer)
-      }));
+      decodedStems = preDecodedStems.map((s) => {
+        smoothAbruptEndingIfNeeded(s.buffer);
+        return { ...s, isAudible: checkBufferAudible(s.buffer) };
+      });
+      let maxBuiltIn = 0;
       for (const s of decodedStems) {
-        if (s.buffer.duration > songDurationSec) songDurationSec = s.buffer.duration;
+        if (s.buffer.duration > maxBuiltIn) maxBuiltIn = s.buffer.duration;
       }
+      if (maxBuiltIn > 0) songDurationSec = maxBuiltIn;
       return;
     }
 
@@ -2811,6 +3146,7 @@ input[type="range"] {
           file.bytes.byteOffset + file.bytes.byteLength
         );
         const audioBuffer = await ctx.decodeAudioData(copy);
+        smoothAbruptEndingIfNeeded(audioBuffer);
         if (audioBuffer.duration > maxDur) maxDur = audioBuffer.duration;
         return {
           stem: file.stem,
@@ -2835,6 +3171,7 @@ input[type="range"] {
 
     playbackRate = Math.max(0.25, Math.min(2.0, rate || 1.0));
     activeInstrument = instrument;
+    endedSourceCount = 0;
 
     const matchesPlayer = (stem) =>
       stem === instrument || (instrument === 'guitarcoop' && stem === 'guitar');
@@ -2843,6 +3180,8 @@ input[type="range"] {
     const hasAudibleBacking = decodedStems.some((s) => s.isAudible && !matchesPlayer(s.stem) && s.stem !== 'crowd');
     hasDedicatedPlayerStem = hasPlayerTrack && hasAudibleBacking;
 
+    playerStemGain.gain.cancelScheduledValues(ctx.currentTime);
+    backingStemGain.gain.cancelScheduledValues(ctx.currentTime);
     playerStemGain.gain.setValueAtTime(1.0, ctx.currentTime);
     backingStemGain.gain.setValueAtTime(1.0, ctx.currentTime);
 
@@ -2857,18 +3196,54 @@ input[type="range"] {
       const isPlayerStem = hasDedicatedPlayerStem && matchesPlayer(item.stem);
       src.connect(isPlayerStem ? playerStemGain : backingStemGain);
 
+      let started = false;
       if (fromSongTime < 0) {
         const delayRealSec = (-fromSongTime) / playbackRate;
         src.start(now + delayRealSec, 0);
+        started = true;
       } else if (fromSongTime < item.buffer.duration) {
         src.start(now, fromSongTime);
+        started = true;
       }
 
-      activeSources.push({ src, isPlayerStem });
+      if (started) {
+        const entry = { src, isPlayerStem, ended: false };
+        src.onended = () => {
+          if (!entry.ended) {
+            entry.ended = true;
+            endedSourceCount++;
+          }
+        };
+        activeSources.push(entry);
+      }
     }
 
     isPlaying = true;
     isPaused = false;
+  }
+
+  /**
+   * True only after ALL active audio stem buffers have naturally finished playing to their very last sample!
+   */
+  function hasAllAudioEnded() {
+    if (!isPlaying || isPaused) return false;
+    if (activeSources.length === 0) {
+      return getSongTime() >= songDurationSec;
+    }
+    return endedSourceCount >= activeSources.length && getSongTime() >= songDurationSec - 0.05;
+  }
+
+  /**
+   * Restore player guitar stem to 100% during a song's post-note instrumental outro
+   * so if the player missed the very last note, the song's ending outro still plays cleanly!
+   */
+  function unmuteForOutro() {
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    playerStemGain.gain.cancelScheduledValues(now);
+    backingStemGain.gain.cancelScheduledValues(now);
+    playerStemGain.gain.setTargetAtTime(1.0, now, 0.04);
+    backingStemGain.gain.setTargetAtTime(1.0, now, 0.04);
   }
 
   function pausePlayback() {
@@ -2890,10 +3265,12 @@ input[type="range"] {
 
   function stopSourcesOnly() {
     for (const item of activeSources) {
+      item.src.onended = null;
       try { item.src.stop(); } catch (_) {}
       try { item.src.disconnect(); } catch (_) {}
     }
     activeSources = [];
+    endedSourceCount = 0;
   }
 
   function stopPlayback() {
@@ -2939,110 +3316,183 @@ input[type="range"] {
   }
 
   /* ==========================================================================
-     AUTHENTIC GUITAR HERO II / III STAGE & ELECTRICITY SOUND EFFECTS
-     Zero synth "beep-boop" — real electric arcs, thunder, crowd & guitar amps!
+     1. KARPLUS-STRONG ELECTRIC GUITAR MISS / OVERSTRUM SOUND
+     ========================================================================== */
+
+  function playMissClack() {
+    if (missSfxVolume <= 0.01) return;
+    ensureContext();
+    if (!guitarMissBuffers.length) return;
+
+    // Pick a different guitar string flub than the immediate previous one so rapid strums sound organic
+    let idx = Math.floor(Math.random() * guitarMissBuffers.length);
+    if (idx === lastMissIdx) idx = (idx + 1) % guitarMissBuffers.length;
+    lastMissIdx = idx;
+
+    const src = ctx.createBufferSource();
+    src.buffer = guitarMissBuffers[idx];
+    // Slight natural pitch micro-variation (±3%) like real human finger pressure
+    src.playbackRate.value = 0.97 + Math.random() * 0.06;
+
+    const g = ctx.createGain();
+    g.gain.value = 0.95;
+    src.connect(g);
+    g.connect(missSfxGain);
+    src.start(ctx.currentTime);
+  }
+
+  /* ==========================================================================
+     2. LOBBY / HUB GUITAR-HERO MENU & SETLIST BUTTON SOUNDS
      ========================================================================== */
 
   /**
-   * 1. Bad-Note / Overstrum Clank:
-   * Dissonant muted electric guitar string buzz + sharp pick-scrape transient
+   * Subtle guitar-pick fret tick when hovering over menu slabs or setlist rows
    */
-  function playMissClack() {
-    if (sfxVolume <= 0.01) return;
+  function playUiHover() {
+    if (uiSfxVolume <= 0.01 || !ctx || ctx.state !== 'running') return;
+    const nowMs = performance.now();
+    if (nowMs - lastHoverSfxTime < 38) return;
+    lastHoverSfxTime = nowMs;
+
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(620, now);
+    osc.frequency.exponentialRampToValueAtTime(175, now + 0.026);
+
+    g.gain.setValueAtTime(0.16, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.028);
+
+    osc.connect(g);
+    g.connect(uiSfxGain);
+    osc.start(now);
+    osc.stop(now + 0.03);
+  }
+
+  /**
+   * Punchy palm-muted guitar harmonic click when selecting buttons, tabs, or songs in the hub
+   */
+  function playUiSelect() {
+    if (uiSfxVolume <= 0.01) return;
     ensureContext();
     const now = ctx.currentTime;
-
-    const basePitches = [98, 116.5, 134, 152];
-    const f0 = basePitches[Math.floor(Math.random() * basePitches.length)];
 
     const shaper = ctx.createWaveShaper();
     shaper.curve = hardClipCurve;
 
-    const filter = ctx.createBiquadFilter();
-    filter.type = 'lowpass';
-    filter.frequency.setValueAtTime(1650, now);
-    filter.frequency.exponentialRampToValueAtTime(250, now + 0.155);
-    filter.Q.value = 3.2;
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(2100, now);
+    lp.frequency.exponentialRampToValueAtTime(480, now + 0.095);
 
-    const clankGain = ctx.createGain();
-    clankGain.gain.setValueAtTime(0.48, now);
-    clankGain.gain.exponentialRampToValueAtTime(0.001, now + 0.17);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.24, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.10);
 
-    const osc1 = ctx.createOscillator();
-    const osc2 = ctx.createOscillator();
-    osc1.type = 'sawtooth';
-    osc2.type = 'square';
+    // Quick A5 fifth harmonic stab
+    [220, 329.63].forEach((f) => {
+      const osc = ctx.createOscillator();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(f, now);
+      osc.connect(shaper);
+      osc.start(now);
+      osc.stop(now + 0.105);
+    });
 
-    osc1.frequency.setValueAtTime(f0, now);
-    osc1.frequency.exponentialRampToValueAtTime(f0 * 0.72, now + 0.16);
-    osc2.frequency.setValueAtTime(f0 * 1.07, now);
-    osc2.frequency.exponentialRampToValueAtTime(f0 * 0.68, now + 0.16);
-
-    osc1.connect(shaper);
-    osc2.connect(shaper);
-    shaper.connect(filter);
-    filter.connect(clankGain);
-    clankGain.connect(sfxGain);
-
-    osc1.start(now);
-    osc2.start(now);
-    osc1.stop(now + 0.175);
-    osc2.stop(now + 0.175);
-
-    if (whiteNoiseBuf) {
-      const nSrc = ctx.createBufferSource();
-      nSrc.buffer = whiteNoiseBuf;
-      const bp = ctx.createBiquadFilter();
-      bp.type = 'bandpass';
-      bp.frequency.setValueAtTime(1850, now);
-      bp.Q.value = 1.8;
-      const nGain = ctx.createGain();
-      nGain.gain.setValueAtTime(0.55, now);
-      nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
-      nSrc.connect(bp);
-      bp.connect(nGain);
-      nGain.connect(sfxGain);
-      nSrc.start(now, 0, 0.07);
-    }
+    shaper.connect(lp);
+    lp.connect(g);
+    g.connect(uiSfxGain);
   }
 
   /**
-   * 2. Individual Star Gem Electric Snap (subtle crisp electric spark when hitting each star note in a phrase)
+   * Lower amp-toggle thud when closing modals or backing out to the lobby
    */
-  function playStarNoteSpark() {
-    if (sfxVolume <= 0.01) return;
+  function playUiBack() {
+    if (uiSfxVolume <= 0.01) return;
     ensureContext();
-    if (!whiteNoiseBuf) return;
+    const now = ctx.currentTime;
+
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(240, now);
+    osc.frequency.exponentialRampToValueAtTime(88, now + 0.08);
+
+    g.gain.setValueAtTime(0.28, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.085);
+
+    osc.connect(g);
+    g.connect(uiSfxGain);
+    osc.start(now);
+    osc.stop(now + 0.09);
+  }
+
+  /**
+   * Overdriven E5 guitar power-chord ring when clicking "HIT THE STAGE"!
+   */
+  function playUiLaunch() {
+    if (uiSfxVolume <= 0.01) return;
+    ensureContext();
+    const now = ctx.currentTime;
+
+    const shaper = ctx.createWaveShaper();
+    shaper.curve = hardClipCurve;
+
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(2600, now);
+    lp.frequency.exponentialRampToValueAtTime(750, now + 0.36);
+
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.28, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.38);
+
+    [164.81, 246.94, 329.63].forEach((f, idx) => {
+      const osc = ctx.createOscillator();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(f, now + idx * 0.008);
+      osc.connect(shaper);
+      osc.start(now + idx * 0.008);
+      osc.stop(now + 0.39);
+    });
+
+    shaper.connect(lp);
+    lp.connect(g);
+    g.connect(uiSfxGain);
+  }
+
+  /* ==========================================================================
+     3. BALANCED STAR POWER LIGHTNING, THUNDER & CROWD FX (Routed to spSfxGain!)
+     ========================================================================== */
+
+  function playStarNoteSpark() {
+    if (spSfxVolume <= 0.01 || !whiteNoiseBuf) return;
+    ensureContext();
     const now = ctx.currentTime;
 
     const src = ctx.createBufferSource();
     src.buffer = whiteNoiseBuf;
-
     const bp = ctx.createBiquadFilter();
     bp.type = 'bandpass';
-    bp.frequency.setValueAtTime(4200 + Math.random() * 1400, now);
+    bp.frequency.setValueAtTime(4000 + Math.random() * 1200, now);
     bp.Q.value = 4.5;
 
     const g = ctx.createGain();
-    g.gain.setValueAtTime(0.24, now);
-    g.gain.exponentialRampToValueAtTime(0.001, now + 0.055);
+    g.gain.setValueAtTime(0.14, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.048);
 
     src.connect(bp);
     bp.connect(g);
-    g.connect(sfxGain);
-    src.start(now, Math.random() * 0.5, 0.06);
+    g.connect(spSfxGain);
+    src.start(now, Math.random() * 0.5, 0.055);
   }
 
-  /**
-   * 3. Star Power Phrase Completed! ("when you hit all the star frets & lightning shoots into the meter")
-   * Authentic GH2/GH3 High-Voltage Tesla Lightning Whip-Crack + Arc Sizzle + Sub Impact!
-   */
   function playStarPowerPhraseAward(madeMeterReady = false) {
-    if (sfxVolume <= 0.01) return;
+    if (spSfxVolume <= 0.01) return;
     ensureContext();
     const now = ctx.currentTime;
 
-    // Layer A: Sharp Lightning Whip-Crack & Stuttering High-Voltage Arcs (KZZZ-CRACK-ZZZT!)
     if (whiteNoiseBuf) {
       const crackSrc = ctx.createBufferSource();
       crackSrc.buffer = whiteNoiseBuf;
@@ -3052,116 +3502,78 @@ input[type="range"] {
 
       const sweepBp = ctx.createBiquadFilter();
       sweepBp.type = 'bandpass';
-      sweepBp.frequency.setValueAtTime(5200, now);
-      sweepBp.frequency.exponentialRampToValueAtTime(780, now + 0.28);
-      sweepBp.Q.value = 2.1;
+      sweepBp.frequency.setValueAtTime(4600, now);
+      sweepBp.frequency.exponentialRampToValueAtTime(780, now + 0.25);
+      sweepBp.Q.value = 2.2;
 
-      // Rapid stuttering electric arc envelope!
       const arcGain = ctx.createGain();
-      arcGain.gain.setValueAtTime(0.75, now);
-      arcGain.gain.setValueAtTime(0.18, now + 0.025);
-      arcGain.gain.setValueAtTime(0.68, now + 0.045);
-      arcGain.gain.setValueAtTime(0.22, now + 0.075);
-      arcGain.gain.setValueAtTime(0.54, now + 0.095);
-      arcGain.gain.exponentialRampToValueAtTime(0.001, now + 0.42);
+      arcGain.gain.setValueAtTime(0.42, now);
+      arcGain.gain.setValueAtTime(0.11, now + 0.024);
+      arcGain.gain.setValueAtTime(0.36, now + 0.044);
+      arcGain.gain.setValueAtTime(0.12, now + 0.072);
+      arcGain.gain.setValueAtTime(0.28, now + 0.092);
+      arcGain.gain.exponentialRampToValueAtTime(0.001, now + 0.36);
 
       crackSrc.connect(sweepBp);
       sweepBp.connect(shaper);
       shaper.connect(arcGain);
-      arcGain.connect(sfxGain);
-      crackSrc.start(now, 0.1, 0.45);
+      arcGain.connect(spSfxGain);
+      crackSrc.start(now, 0.1, 0.40);
     }
 
-    // Layer B: Low Thunder Thump as the lightning slams into the Star Power Bulb!
     if (pinkNoiseBuf) {
       const thumpSrc = ctx.createBufferSource();
       thumpSrc.buffer = pinkNoiseBuf;
-
       const lp = ctx.createBiquadFilter();
       lp.type = 'lowpass';
-      lp.frequency.setValueAtTime(360, now + 0.04);
-      lp.frequency.exponentialRampToValueAtTime(55, now + 0.48);
+      lp.frequency.setValueAtTime(320, now + 0.03);
+      lp.frequency.exponentialRampToValueAtTime(55, now + 0.40);
 
       const tGain = ctx.createGain();
       tGain.gain.setValueAtTime(0.01, now);
-      tGain.gain.linearRampToValueAtTime(0.65, now + 0.045);
-      tGain.gain.exponentialRampToValueAtTime(0.001, now + 0.52);
+      tGain.gain.linearRampToValueAtTime(0.36, now + 0.04);
+      tGain.gain.exponentialRampToValueAtTime(0.001, now + 0.44);
 
       thumpSrc.connect(lp);
       lp.connect(tGain);
-      tGain.connect(sfxGain);
-      thumpSrc.start(now, 0, 0.55);
+      tGain.connect(spSfxGain);
+      thumpSrc.start(now, 0, 0.46);
     }
 
-    // Layer C: Overdriven Guitar Pinch-Harmonic Feedback Swell (NOT a beep chime!)
-    const shaper2 = ctx.createWaveShaper();
-    shaper2.curve = hardClipCurve;
-    const fbFilter = ctx.createBiquadFilter();
-    fbFilter.type = 'bandpass';
-    fbFilter.frequency.setValueAtTime(1320, now);
-    fbFilter.frequency.exponentialRampToValueAtTime(2640, now + 0.32);
-    fbFilter.Q.value = 5.5;
-
-    const fbGain = ctx.createGain();
-    fbGain.gain.setValueAtTime(0.01, now);
-    fbGain.gain.linearRampToValueAtTime(madeMeterReady ? 0.28 : 0.18, now + 0.06);
-    fbGain.gain.exponentialRampToValueAtTime(0.001, now + (madeMeterReady ? 0.62 : 0.38));
-
-    [329.63, 659.25].forEach((f, idx) => {
-      const osc = ctx.createOscillator();
-      osc.type = 'sawtooth';
-      osc.frequency.setValueAtTime(f * (idx === 1 ? 1.004 : 0.98), now);
-      osc.frequency.exponentialRampToValueAtTime(f * (madeMeterReady ? 1.5 : 1.02), now + 0.35);
-      osc.connect(shaper2);
-      osc.start(now);
-      osc.stop(now + 0.65);
-    });
-    shaper2.connect(fbFilter);
-    fbFilter.connect(fbGain);
-    fbGain.connect(sfxGain);
-
-    // If this phrase pushed the meter past 50% ("STAR POWER READY!"), add brief crowd cheer surge!
     if (madeMeterReady) {
-      triggerCrowdCheer(0.32, 0.75);
+      triggerCrowdCheer(0.20, 0.65);
     }
   }
 
-  /**
-   * 4. Whammying a Star Power Sustain: Subtle crackling high-voltage sizzle tick
-   */
   function playWhammyElectricSizzle() {
-    if (sfxVolume <= 0.01 || !whiteNoiseBuf) return;
+    if (spSfxVolume <= 0.01 || !whiteNoiseBuf) return;
     ensureContext();
     const now = ctx.currentTime;
-    if (now - lastWhammySparkSfxTime < 0.085) return;
+    if (now - lastWhammySparkSfxTime < 0.095) return;
     lastWhammySparkSfxTime = now;
 
     const src = ctx.createBufferSource();
     src.buffer = whiteNoiseBuf;
     const hp = ctx.createBiquadFilter();
     hp.type = 'bandpass';
-    hp.frequency.setValueAtTime(3400 + Math.random() * 2400, now);
+    hp.frequency.setValueAtTime(3400 + Math.random() * 2000, now);
     hp.Q.value = 5.0;
 
     const g = ctx.createGain();
-    g.gain.setValueAtTime(0.16, now);
-    g.gain.exponentialRampToValueAtTime(0.001, now + 0.045);
+    g.gain.setValueAtTime(0.09, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.04);
 
     src.connect(hp);
     hp.connect(g);
-    g.connect(sfxGain);
-    src.start(now, Math.random() * 1.2, 0.05);
+    g.connect(spSfxGain);
+    src.start(now, Math.random() * 1.2, 0.045);
   }
 
-  /**
-   * 5. DEPLOYING STAR POWER! ("KRAKOOOOM!" Sky Thunderbolt + Rolling Sub-Thunder + Stadium Crowd Eruption!)
-   */
   function playStarPowerDeploy() {
-    if (sfxVolume <= 0.01) return;
+    if (spSfxVolume <= 0.01) return;
     ensureContext();
     const now = ctx.currentTime;
 
-    // Layer A: Blinding Initial Thunderbolt Crack + Jagged Secondary Arcs
     if (whiteNoiseBuf) {
       const boltSrc = ctx.createBufferSource();
       boltSrc.buffer = whiteNoiseBuf;
@@ -3171,67 +3583,59 @@ input[type="range"] {
 
       const hp = ctx.createBiquadFilter();
       hp.type = 'bandpass';
-      hp.frequency.setValueAtTime(3800, now);
-      hp.frequency.exponentialRampToValueAtTime(520, now + 0.55);
-      hp.Q.value = 1.4;
+      hp.frequency.setValueAtTime(3400, now);
+      hp.frequency.exponentialRampToValueAtTime(520, now + 0.48);
+      hp.Q.value = 1.5;
 
       const bGain = ctx.createGain();
-      bGain.gain.setValueAtTime(0.92, now);
-      bGain.gain.setValueAtTime(0.28, now + 0.035);
-      bGain.gain.setValueAtTime(0.84, now + 0.06);
-      bGain.gain.setValueAtTime(0.35, now + 0.11);
-      bGain.gain.setValueAtTime(0.66, now + 0.145);
-      bGain.gain.exponentialRampToValueAtTime(0.001, now + 0.72);
+      bGain.gain.setValueAtTime(0.50, now);
+      bGain.gain.setValueAtTime(0.16, now + 0.035);
+      bGain.gain.setValueAtTime(0.44, now + 0.06);
+      bGain.gain.setValueAtTime(0.18, now + 0.11);
+      bGain.gain.exponentialRampToValueAtTime(0.001, now + 0.58);
 
       boltSrc.connect(hp);
       hp.connect(shaper);
       shaper.connect(bGain);
-      bGain.connect(sfxGain);
-      boltSrc.start(now, 0, 0.75);
+      bGain.connect(spSfxGain);
+      boltSrc.start(now, 0, 0.62);
     }
 
-    // Layer B: Deep Rolling Sub-Bass Thunder Boom (shakes speakers like GH3!)
     if (pinkNoiseBuf) {
       const thunderSrc = ctx.createBufferSource();
       thunderSrc.buffer = pinkNoiseBuf;
-
       const lp = ctx.createBiquadFilter();
       lp.type = 'lowpass';
-      lp.frequency.setValueAtTime(280, now);
-      lp.frequency.exponentialRampToValueAtTime(48, now + 1.15);
+      lp.frequency.setValueAtTime(250, now);
+      lp.frequency.exponentialRampToValueAtTime(48, now + 0.95);
 
       const subOsc = ctx.createOscillator();
       subOsc.type = 'sine';
-      subOsc.frequency.setValueAtTime(105, now);
-      subOsc.frequency.exponentialRampToValueAtTime(34, now + 0.65);
+      subOsc.frequency.setValueAtTime(96, now);
+      subOsc.frequency.exponentialRampToValueAtTime(34, now + 0.55);
 
       const tGain = ctx.createGain();
-      tGain.gain.setValueAtTime(0.82, now);
-      tGain.gain.exponentialRampToValueAtTime(0.001, now + 1.2);
+      tGain.gain.setValueAtTime(0.45, now);
+      tGain.gain.exponentialRampToValueAtTime(0.001, now + 1.0);
 
       thunderSrc.connect(lp);
       lp.connect(tGain);
       subOsc.connect(tGain);
-      tGain.connect(sfxGain);
+      tGain.connect(spSfxGain);
 
-      thunderSrc.start(now, 0, 1.25);
+      thunderSrc.start(now, 0, 1.05);
       subOsc.start(now);
-      subOsc.stop(now + 0.7);
+      subOsc.stop(now + 0.58);
     }
 
-    // Layer C: Stadium Crowd Roar Eruption!
-    triggerCrowdCheer(0.46, 1.45);
+    triggerCrowdCheer(0.28, 1.25);
   }
 
-  /**
-   * Realistic Multi-Formant Stadium Crowd Roar / Cheer Swell
-   */
-  function triggerCrowdCheer(peakGain = 0.4, durationSec = 1.2) {
-    if (sfxVolume <= 0.01 || !pinkNoiseBuf) return;
+  function triggerCrowdCheer(peakGain = 0.28, durationSec = 1.1) {
+    if (spSfxVolume <= 0.01 || !pinkNoiseBuf) return;
     ensureContext();
     const now = ctx.currentTime;
 
-    // Three vocal formant bands (550Hz, 1150Hz, 2350Hz) simulate thousands of cheering voices
     const formants = [
       { freq: 540, q: 2.2, weight: 0.5 },
       { freq: 1180, q: 2.6, weight: 0.65 },
@@ -3241,9 +3645,9 @@ input[type="range"] {
     const env = ctx.createGain();
     env.gain.setValueAtTime(0.005, now);
     env.gain.linearRampToValueAtTime(peakGain, now + 0.14);
-    env.gain.setValueAtTime(peakGain * 0.92, now + durationSec * 0.45);
+    env.gain.setValueAtTime(peakGain * 0.9, now + durationSec * 0.45);
     env.gain.exponentialRampToValueAtTime(0.001, now + durationSec);
-    env.connect(sfxGain);
+    env.connect(spSfxGain);
 
     formants.forEach((fm, idx) => {
       const src = ctx.createBufferSource();
@@ -3268,83 +3672,48 @@ input[type="range"] {
     });
   }
 
-  /**
-   * 6. Multiplier Up (`2x`, `3x`, `4x`) Tube-Amp Power-Chord Thump!
-   */
   function playMultiplierUp(tier) {
-    if (sfxVolume <= 0.01) return;
+    if (uiSfxVolume <= 0.01) return;
     ensureContext();
     const now = ctx.currentTime;
 
-    // Power-chord roots rising with tier: E2 (2x) -> A2 (3x) -> D3 (4x)
     const roots = { 2: 82.41, 3: 110.0, 4: 146.83 };
     const root = roots[tier] || 110.0;
 
     const shaper = ctx.createWaveShaper();
     shaper.curve = hardClipCurve;
-
     const lp = ctx.createBiquadFilter();
     lp.type = 'lowpass';
-    lp.frequency.setValueAtTime(1900, now);
-    lp.frequency.exponentialRampToValueAtTime(420, now + 0.22);
+    lp.frequency.setValueAtTime(1700, now);
+    lp.frequency.exponentialRampToValueAtTime(380, now + 0.18);
 
     const g = ctx.createGain();
-    g.gain.setValueAtTime(0.24, now);
-    g.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+    g.gain.setValueAtTime(0.16, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.20);
 
-    // Root + Perfect Fifth power chord
     [root, root * 1.498].forEach((f) => {
       const osc = ctx.createOscillator();
       osc.type = 'sawtooth';
       osc.frequency.setValueAtTime(f, now);
       osc.connect(shaper);
       osc.start(now);
-      osc.stop(now + 0.25);
+      osc.stop(now + 0.21);
     });
 
     shaper.connect(lp);
     lp.connect(g);
-    g.connect(sfxGain);
-
-    if (tier === 4) {
-      triggerCrowdCheer(0.22, 0.7);
-    }
-  }
-
-  /**
-   * 7. Mechanical Amp Footswitch / Pick Click for Menu Buttons
-   */
-  function playUiSwitch() {
-    if (sfxVolume <= 0.01 || !whiteNoiseBuf) return;
-    ensureContext();
-    const now = ctx.currentTime;
-
-    const src = ctx.createBufferSource();
-    src.buffer = whiteNoiseBuf;
-    const bp = ctx.createBiquadFilter();
-    bp.type = 'bandpass';
-    bp.frequency.setValueAtTime(2200, now);
-    bp.Q.value = 3.0;
-
-    const g = ctx.createGain();
-    g.gain.setValueAtTime(0.22, now);
-    g.gain.exponentialRampToValueAtTime(0.001, now + 0.028);
-
-    src.connect(bp);
-    bp.connect(g);
-    g.connect(sfxGain);
-    src.start(now, 0, 0.03);
+    g.connect(uiSfxGain);
   }
 
   function playFailScratch() {
-    if (sfxVolume <= 0.01) return;
+    if (missSfxVolume <= 0.01) return;
     ensureContext();
     const now = ctx.currentTime;
 
     const shaper = ctx.createWaveShaper();
     shaper.curve = hardClipCurve;
     const g = ctx.createGain();
-    g.gain.setValueAtTime(0.38, now);
+    g.gain.setValueAtTime(0.34, now);
     g.gain.exponentialRampToValueAtTime(0.001, now + 0.72);
 
     [293.66, 415.3].forEach((f) => {
@@ -3357,7 +3726,7 @@ input[type="range"] {
       osc.stop(now + 0.73);
     });
     shaper.connect(g);
-    g.connect(sfxGain);
+    g.connect(missSfxGain);
   }
 
   function playCalibrationTick(isAccent = false) {
@@ -3443,7 +3812,7 @@ input[type="range"] {
     const res = 192;
     const beatSec = 60 / bpm;
     const totalBeats = def.bars * 4;
-    const totalSec = totalBeats * beatSec + 1.5;
+    const totalSec = totalBeats * beatSec + 1.8;
     const sr = ctx.sampleRate;
     const totalSamples = Math.ceil(totalSec * sr);
 
@@ -3529,7 +3898,7 @@ input[type="range"] {
           hardLines.push(`  ${tick} = N 0 ${res * 3}`, `  ${tick} = N 2 ${res * 3}`);
           mediumLines.push(`  ${tick} = N 0 ${res * 3}`);
           easyLines.push(`  ${tick} = N 0 ${res * 3}`);
-          addSynthGuitarNote(gL, gR, sr, (tick / res) * beatSec, beatSec * 3.0, 329.63, true);
+          addSynthGuitarNote(gL, gR, sr, (tick / res) * beatSec, beatSec * 3.5, 329.63, true);
         }
         continue;
       }
@@ -3579,7 +3948,6 @@ input[type="range"] {
       addSynthGuitarNote(gL, gR, sr, noteSec, noteLenSec, pitch, isChorus && stepInBar % stepsPerBeat === 0);
     }
 
-    // Put first Star Power phrase right on Bar 1 so players experience 3D Star Gems & Lightning immediately!
     const sp0Tick = 1 * 4 * res;
     const sp1Tick = 5 * 4 * res;
     const sp2Tick = 10 * 4 * res;
@@ -3661,7 +4029,7 @@ ${easyLines.join('\n')}
     for (let i = 0; i < count && start + i < gL.length; i++) {
       const dt = i / sr;
       const attack = Math.min(1, dt * 180);
-      const release = i > count - 450 ? (count - i) / 450 : 1;
+      const release = i > count - 1200 ? (count - i) / 1200 : 1;
       const decay = Math.exp(-dt * 2.1);
       const vibrato = 1 + 0.004 * Math.sin(2 * Math.PI * 6.0 * dt);
 
@@ -3684,9 +4052,19 @@ ${easyLines.join('\n')}
     if (masterGain && ctx) masterGain.gain.setValueAtTime(masterVolume, ctx.currentTime);
   }
 
-  function setSfxVolume(val01) {
-    sfxVolume = Math.max(0, Math.min(1, val01));
-    if (sfxGain && ctx) sfxGain.gain.setValueAtTime(sfxVolume, ctx.currentTime);
+  function setMissSfxVolume(val01) {
+    missSfxVolume = Math.max(0, Math.min(1, val01));
+    if (missSfxGain && ctx) missSfxGain.gain.setValueAtTime(missSfxVolume, ctx.currentTime);
+  }
+
+  function setSpSfxVolume(val01) {
+    spSfxVolume = Math.max(0, Math.min(1, val01));
+    if (spSfxGain && ctx) spSfxGain.gain.setValueAtTime(spSfxVolume, ctx.currentTime);
+  }
+
+  function setUiSfxVolume(val01) {
+    uiSfxVolume = Math.max(0, Math.min(1, val01));
+    if (uiSfxGain && ctx) uiSfxGain.gain.setValueAtTime(uiSfxVolume, ctx.currentTime);
   }
 
   function setMuteOnMiss(enabled) {
@@ -3703,22 +4081,31 @@ ${easyLines.join('\n')}
     stopPlayback,
     getSongTime,
     getDuration: () => songDurationSec,
+    hasAllAudioEnded,
+    unmuteForOutro,
     isPlaying: () => isPlaying,
     isPaused: () => isPaused,
     hasIsolatedStems,
     setPlayerTrackMuted,
     setWhammyModulation,
     setMasterVolume,
-    setSfxVolume,
+    setMissSfxVolume,
+    setSpSfxVolume,
+    setUiSfxVolume,
+    setSfxVolume: setMissSfxVolume,
     setMuteOnMiss,
     playMissClack,
+    playUiHover,
+    playUiSelect,
+    playUiBack,
+    playUiLaunch,
+    playUiSwitch: playUiSelect,
     playStarNoteSpark,
     playStarPowerPhraseAward,
     playStarPowerReady: () => playStarPowerPhraseAward(true),
     playWhammyElectricSizzle,
     playStarPowerDeploy,
     playMultiplierUp,
-    playUiSwitch,
     triggerCrowdCheer,
     playFailScratch,
     playCalibrationTick,
@@ -4206,11 +4593,18 @@ ${easyLines.join('\n')}
 
     const tempoMap = buildTempoMap(metadata.resolution, bpmEvents, anchorEvents);
 
-    // 3. Parse [Events] (Sections & Lyrics)
+    // 3. Parse [Events] (Sections & Word-Timed Karaoke Lyrics)
     const practiceSections = [];
     const lyrics = [];
-    let activeLyricLine = [];
-    let activeLyricStartSec = 0;
+    let activeTokens = [];
+    let activePhraseStartSec = 0;
+
+    const flushLyricPhrase = (explicitEndSec = null) => {
+      if (!activeTokens.length) return;
+      const built = buildLyricPhraseObject(activeTokens, activePhraseStartSec, explicitEndSec);
+      if (built) lyrics.push(built);
+      activeTokens = [];
+    };
 
     for (const line of sections.Events || []) {
       const m = line.match(/^(\d+)\s*=\s*E\s+"?([^"]+)"?$/);
@@ -4226,25 +4620,26 @@ ${easyLines.join('\n')}
           .trim();
         if (cleanSec) practiceSections.push({ tick, time: tSec, name: cleanSec });
       } else if (rawText === 'phrase_start') {
-        if (activeLyricLine.length) {
-          lyrics.push({ time: activeLyricStartSec, text: joinLyricTokens(activeLyricLine) });
-        }
-        activeLyricLine = [];
-        activeLyricStartSec = tSec;
+        flushLyricPhrase(tSec);
+        activePhraseStartSec = tSec;
       } else if (rawText === 'phrase_end') {
-        if (activeLyricLine.length) {
-          lyrics.push({ time: activeLyricStartSec, text: joinLyricTokens(activeLyricLine), endTime: tSec });
-          activeLyricLine = [];
-        }
+        flushLyricPhrase(tSec);
       } else if (/^lyric\s+/i.test(rawText)) {
         const word = rawText.replace(/^lyric\s+/i, '').trim();
-        if (!activeLyricLine.length) activeLyricStartSec = tSec;
-        activeLyricLine.push(word);
+        if (activeTokens.length > 0) {
+          const prevT = activeTokens[activeTokens.length - 1].time;
+          // Auto-wrap if chart omitted phrase_start/phrase_end and there is a long gap or long line
+          if (tSec - prevT > 2.4 && activeTokens.length >= 4) {
+            flushLyricPhrase(tSec - 0.1);
+          } else if (activeTokens.length >= 12 && !activeTokens[activeTokens.length - 1].raw.endsWith('-')) {
+            flushLyricPhrase(tSec);
+          }
+        }
+        if (!activeTokens.length) activePhraseStartSec = tSec;
+        activeTokens.push({ time: tSec, raw: word });
       }
     }
-    if (activeLyricLine.length) {
-      lyrics.push({ time: activeLyricStartSec, text: joinLyricTokens(activeLyricLine) });
-    }
+    flushLyricPhrase(null);
 
     // 4. Parse Instrument & Difficulty tracks
     const hopoThreshold = getHopoThresholdTicks(metadata.resolution, iniOptions, metadata.hopoThreshold);
@@ -4347,18 +4742,49 @@ ${easyLines.join('\n')}
     };
   }
 
-  function joinLyricTokens(tokens) {
-    let out = '';
-    for (const tok of tokens) {
-      const clean = tok.replace(/[+#^=%$]/g, '').trim();
-      if (!clean) continue;
-      if (out.endsWith('-')) {
-        out = out.slice(0, -1) + clean;
-      } else {
-        out += (out ? ' ' : '') + clean;
-      }
+  /**
+   * Build a word/syllable-timed karaoke lyric phrase object from raw { time, raw } events
+   */
+  function buildLyricPhraseObject(rawTokens, phraseStartSec, explicitEndSec) {
+    const tokens = [];
+    let prevJoinedSyllable = false;
+    let plainText = '';
+
+    for (const item of rawTokens) {
+      let s = String(item.raw || '').trim();
+      if (!s || s === '+') continue; // '+' is pitch-slide hold on previous syllable
+
+      // Strip Rock Band / Clone Hero non-pitched / talkie / harmony control symbols
+      s = s.replace(/[+#^%$§]/g, '').replace(/=/g, '-').trim();
+      if (!s) continue;
+
+      const joinsNext = s.endsWith('-') && s.length > 1;
+      const display = joinsNext ? s.slice(0, -1) : s;
+      if (!display) continue;
+
+      const spaceBefore = tokens.length > 0 && !prevJoinedSyllable;
+      tokens.push({
+        time: item.time,
+        text: display,
+        spaceBefore
+      });
+      plainText += (spaceBefore ? ' ' : '') + display;
+      prevJoinedSyllable = joinsNext;
     }
-    return out.replace(/-$/g, '');
+
+    if (!tokens.length) return null;
+    const lastTokTime = tokens[tokens.length - 1].time;
+    const startTime = Math.min(phraseStartSec, tokens[0].time);
+    const endTime = explicitEndSec && explicitEndSec > lastTokTime
+      ? explicitEndSec
+      : lastTokTime + 2.8;
+
+    return {
+      time: startTime,
+      endTime,
+      text: plainText,
+      tokens
+    };
   }
 
   /* ==========================================================================
@@ -4537,22 +4963,52 @@ ${easyLines.join('\n')}
       }
 
       if (trk.name === 'PART VOCALS') {
-        let curPhrase = [];
-        let phraseStartSec = 0;
+        // Pair MIDI phrase markers (pitch 105 / 106) with exact syllable timestamps!
+        const phraseSpans = [];
+        const openPhrase = new Map();
+        const lyricMeta = [];
+
         for (const ev of trk.events) {
           if (ev.kind === 'on' && (ev.pitch === 105 || ev.pitch === 106)) {
-            if (curPhrase.length) {
-              lyrics.push({ time: phraseStartSec, text: joinLyricTokens(curPhrase) });
-              curPhrase = [];
+            if (!openPhrase.has(ev.pitch)) openPhrase.set(ev.pitch, ev.tick);
+          } else if (ev.kind === 'off' && (ev.pitch === 105 || ev.pitch === 106)) {
+            if (openPhrase.has(ev.pitch)) {
+              const st = openPhrase.get(ev.pitch);
+              openPhrase.delete(ev.pitch);
+              phraseSpans.push({
+                startSec: tempoMap.tickToSec(st) + totalOffsetSec,
+                endSec: tempoMap.tickToSec(Math.max(st, ev.tick)) + totalOffsetSec
+              });
             }
-            phraseStartSec = tempoMap.tickToSec(ev.tick) + totalOffsetSec;
           } else if (ev.kind === 'text' && !ev.text.startsWith('[')) {
-            if (!curPhrase.length) phraseStartSec = tempoMap.tickToSec(ev.tick) + totalOffsetSec;
-            curPhrase.push(ev.text);
+            lyricMeta.push({
+              time: tempoMap.tickToSec(ev.tick) + totalOffsetSec,
+              raw: ev.text
+            });
           }
         }
-        if (curPhrase.length) {
-          lyrics.push({ time: phraseStartSec, text: joinLyricTokens(curPhrase) });
+
+        if (phraseSpans.length > 0) {
+          phraseSpans.sort((a, b) => a.startSec - b.startSec);
+          for (const sp of phraseSpans) {
+            const matching = lyricMeta.filter((m) => m.time >= sp.startSec - 0.04 && m.time <= sp.endSec + 0.04);
+            const built = buildLyricPhraseObject(matching, sp.startSec, sp.endSec);
+            if (built) lyrics.push(built);
+          }
+        } else if (lyricMeta.length > 0) {
+          let bucket = [];
+          for (const m of lyricMeta) {
+            if (bucket.length > 0 && (m.time - bucket[bucket.length - 1].time > 2.2 || bucket.length >= 10)) {
+              const built = buildLyricPhraseObject(bucket, bucket[0].time, m.time - 0.05);
+              if (built) lyrics.push(built);
+              bucket = [];
+            }
+            bucket.push(m);
+          }
+          if (bucket.length) {
+            const built = buildLyricPhraseObject(bucket, bucket[0].time, null);
+            if (built) lyrics.push(built);
+          }
         }
         continue;
       }
@@ -6552,6 +7008,7 @@ ${easyLines.join('\n')}
       spActive,
       soloActive,
       leftyFlip,
+      neckTheme,
       scrollOffset
     } = state;
 
@@ -6565,16 +7022,16 @@ ${easyLines.join('\n')}
         geom.centerX, geom.yStrike * 0.6, 40,
         geom.centerX, geom.yStrike * 0.6, Math.max(width, height) * 0.75
       );
-      flashGrad.addColorStop(0, `rgba(185, 250, 255, ${screenFlashAlpha * 0.65})`);
-      flashGrad.addColorStop(0.5, `rgba(45, 225, 255, ${screenFlashAlpha * 0.28})`);
+      flashGrad.addColorStop(0, `rgba(185, 250, 255, ${screenFlashAlpha * 0.45})`);
+      flashGrad.addColorStop(0.5, `rgba(45, 225, 255, ${screenFlashAlpha * 0.20})`);
       flashGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
       ctx.fillStyle = flashGrad;
       ctx.fillRect(0, 0, width, height);
       ctx.restore();
     }
 
-    // 1. 3D Rosewood Neck & Tarnished Brass Binding Rails
-    drawFretboard(geom, songTime, visibleSec, spActive, soloActive, scrollOffset, dt);
+    // 1. 3D Fretboard Neck & Tarnished Brass Binding Rails
+    drawFretboard(geom, songTime, visibleSec, spActive, soloActive, scrollOffset, dt, neckTheme);
 
     // 2. Brushed Steel Fretwires
     drawBeatLines(geom, beatLines, songTime, visibleSec, spActive);
@@ -6612,7 +7069,7 @@ ${easyLines.join('\n')}
     updateAndDrawEffects(dt);
   }
 
-  function drawFretboard(geom, songTime, visibleSec, spActive, soloActive, scrollOffset, dt) {
+  function drawFretboard(geom, songTime, visibleSec, spActive, soloActive, scrollOffset, dt, neckTheme = 'rosewood') {
     const pTop = projectDepth(1.0, geom);
     const pBot = projectDepth(-0.14, geom);
 
@@ -6633,6 +7090,15 @@ ${easyLines.join('\n')}
       boardGrad.addColorStop(0.14, 'rgba(8, 28, 42, 0.94)');
       boardGrad.addColorStop(0.55, 'rgba(10, 34, 50, 0.97)');
       boardGrad.addColorStop(1, 'rgba(5, 16, 26, 0.99)');
+    } else if (neckTheme === 'ebony') {
+      boardGrad.addColorStop(0, 'rgba(10, 10, 12, 0)');
+      boardGrad.addColorStop(0.14, 'rgba(12, 12, 15, 0.96)');
+      boardGrad.addColorStop(0.5, '#111115');
+      boardGrad.addColorStop(1, '#08080a');
+    } else if (neckTheme === 'translucent') {
+      boardGrad.addColorStop(0, 'rgba(16, 12, 10, 0)');
+      boardGrad.addColorStop(0.14, 'rgba(20, 14, 12, 0.58)');
+      boardGrad.addColorStop(1, 'rgba(10, 8, 8, 0.68)');
     } else {
       boardGrad.addColorStop(0, 'rgba(26, 17, 12, 0)');
       boardGrad.addColorStop(0.14, 'rgba(30, 19, 13, 0.95)');
@@ -7480,6 +7946,9 @@ ${easyLines.join('\n')}
   let currentSolo = null;
   let toastTimer = null;
   const recentNoteTimes = [];
+  let outroUnmuted = false;
+  let outroFinishAtMs = 0;
+  let lastLyricRenderKey = '';
 
   let onSongComplete = null;
   let onSongFailed = null;
@@ -7587,13 +8056,34 @@ ${easyLines.join('\n')}
 
     currentSolo = null;
     recentNoteTimes.length = 0;
+    outroUnmuted = false;
+    outroFinishAtMs = 0;
+    lastLyricRenderKey = '';
     document.body.classList.remove('sp-active');
 
     window.HighwayRenderer.clearEffects();
     window.HighwayRenderer.resize();
 
+    const startFromSec = typeof config.startFromSec === 'number'
+      ? config.startFromSec
+      : -window.AudioEngine.PRE_ROLL_SEC;
+
+    // If jumping to a practice section mid-song, mark earlier notes skipped cleanly
+    if (startFromSec > 0) {
+      for (const n of notes) {
+        if (n.time < startFromSec + 1.1) {
+          n.hit = true;
+          n.sustainActive = false;
+        } else {
+          break;
+        }
+      }
+      advanceEvalCursor();
+      drawCursor = evalCursor;
+    }
+
     window.AudioEngine.startPlayback({
-      fromSongTime: -window.AudioEngine.PRE_ROLL_SEC,
+      fromSongTime: startFromSec,
       rate: songSpeed,
       instrument
     });
@@ -7603,6 +8093,7 @@ ${easyLines.join('\n')}
     setText('hud-song-artist', `${songMeta.artist} • ${stemLabel}`);
     setText('hud-diff-badge', `${difficulty.toUpperCase()} ${instrument.toUpperCase()}`);
     setText('hud-lyrics', '');
+    setText('hud-lyrics-next', '');
     document.getElementById('hud-solo-box').classList.add('hidden');
     document.getElementById('hud-fc-indicator').classList.remove('broken');
     document.getElementById('overlay-pause').classList.add('hidden');
@@ -7995,6 +8486,7 @@ ${easyLines.join('\n')}
 
   function registerNoteMiss(note) {
     if (note.hit || note.missed) return;
+    const hadStreak = streak > 0;
     note.missed = true;
     notesMissed++;
     streak = 0;
@@ -8002,6 +8494,13 @@ ${easyLines.join('\n')}
     canHopo = false;
     resetHopoPreHold();
     document.getElementById('hud-fc-indicator').classList.add('broken');
+
+    // Play muted electric guitar flub if player was actively fretting wrong or dropped an active combo/HOPO
+    const nowMs = performance.now();
+    if (nowMs - lastOverstrumSfxMs > 175 && (window.Controls.getHeldMask() !== 0 || hadStreak)) {
+      window.AudioEngine.playMissClack();
+      lastOverstrumSfxMs = nowMs;
+    }
 
     if (note.spPhraseId >= 0) {
       const phrase = spPhrases.find((p) => p.id === note.spPhraseId);
@@ -8249,19 +8748,28 @@ ${easyLines.join('\n')}
       spActive,
       soloActive: Boolean(currentSolo),
       leftyFlip: session.leftyFlip,
+      neckTheme: session.getNeckTheme ? session.getNeckTheme() : 'rosewood',
       scrollOffset: t
     }, dt);
 
-    // 10. Update HUD & Check Song End
-    const songDur = Math.max(
-      window.AudioEngine.getDuration(),
-      notes.length ? notes[notes.length - 1].endTime + 1.5 : 10
-    );
+    // 10. Update HUD & Full-Outro Song Completion (never cuts off songs like In the End early!)
+    const audioDur = window.AudioEngine.getDuration();
+    const lastNoteEnd = notes.length ? notes[notes.length - 1].endTime : 0;
+    const songDur = Math.max(audioDur, lastNoteEnd + 1.5);
     updateHudDOM(t, songDur);
 
-    const lastNoteEnd = notes.length ? notes[notes.length - 1].endTime : 0;
-    if (t >= Math.max(lastNoteEnd + 1.6, songDur - 0.15) && evalCursor >= notes.length) {
-      finishSong();
+    if (evalCursor >= notes.length && t > lastNoteEnd + 0.35 && !outroUnmuted) {
+      outroUnmuted = true;
+      window.AudioEngine.unmuteForOutro();
+    }
+
+    const audioFinished = window.AudioEngine.hasAllAudioEnded() || t >= songDur + 1.2;
+    if (evalCursor >= notes.length && t >= lastNoteEnd + 0.8 && audioFinished) {
+      if (outroFinishAtMs === 0) {
+        outroFinishAtMs = nowMs + 600;
+      } else if (nowMs >= outroFinishAtMs) {
+        finishSong();
+      }
     }
   }
 
@@ -8362,6 +8870,10 @@ ${easyLines.join('\n')}
     updateSectionAndLyricsDOM(t);
   }
 
+  function escapeLyricHtml(s) {
+    return String(s).replace(/[<>&"]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' }[c]));
+  }
+
   function updateSectionAndLyricsDOM(t) {
     const secEl = document.getElementById('hud-section');
     if (secEl) {
@@ -8380,17 +8892,71 @@ ${easyLines.join('\n')}
       }
     }
 
-    if (lyrics.length) {
-      let line = '';
-      for (let i = lyrics.length - 1; i >= 0; i--) {
-        if (t >= lyrics[i].time - 0.12) {
-          const endT = lyrics[i].endTime || (lyrics[i].time + 4.5);
-          if (t <= endT + 0.6) line = lyrics[i].text;
-          break;
-        }
+    if (!lyrics.length) return;
+
+    // Find current active lyric phrase (or pre-show upcoming phrase 1.2s before first syllable)
+    let curIdx = -1;
+    for (let i = 0; i < lyrics.length; i++) {
+      const ph = lyrics[i];
+      const nextPh = i + 1 < lyrics.length ? lyrics[i + 1] : null;
+      const effectiveEnd = nextPh ? Math.min(ph.endTime + 0.4, nextPh.time - 0.05) : ph.endTime + 0.6;
+      if (t >= ph.time - 1.1 && t <= effectiveEnd) {
+        curIdx = i;
       }
-      setText('hud-lyrics', line);
+      if (ph.time > t + 1.1) break;
     }
+
+    const curEl = document.getElementById('hud-lyrics');
+    const nextEl = document.getElementById('hud-lyrics-next');
+    if (!curEl || !nextEl) return;
+
+    if (curIdx < 0) {
+      // Between distant vocal verses: preview next incoming line subtly if < 4s away
+      const upcomingIdx = lyrics.findIndex((p) => p.time > t && p.time - t <= 4.0);
+      const key = `idle_${upcomingIdx}`;
+      if (lastLyricRenderKey !== key) {
+        lastLyricRenderKey = key;
+        curEl.innerHTML = '';
+        nextEl.textContent = upcomingIdx >= 0 ? lyrics[upcomingIdx].text : '';
+      }
+      return;
+    }
+
+    const phrase = lyrics[curIdx];
+    const tokens = phrase.tokens || [];
+    let activeTokIdx = -1;
+    for (let i = 0; i < tokens.length; i++) {
+      if (t >= tokens[i].time - 0.04) {
+        activeTokIdx = i;
+      } else {
+        break;
+      }
+    }
+
+    const nextPhrase = (curIdx + 1 < lyrics.length && lyrics[curIdx + 1].time - t <= 16)
+      ? lyrics[curIdx + 1]
+      : null;
+
+    const renderKey = `${curIdx}_${activeTokIdx}_${nextPhrase ? curIdx + 1 : -1}`;
+    if (lastLyricRenderKey === renderKey) return;
+    lastLyricRenderKey = renderKey;
+
+    if (!tokens.length) {
+      curEl.textContent = phrase.text;
+    } else {
+      let html = '';
+      for (let i = 0; i < tokens.length; i++) {
+        const tok = tokens[i];
+        if (tok.spaceBefore) html += ' ';
+        const cls = i < activeTokIdx
+          ? 'lyr-sung'
+          : (i === activeTokIdx ? 'lyr-active' : 'lyr-pending');
+        html += `<span class="${cls}">${escapeLyricHtml(tok.text)}</span>`;
+      }
+      curEl.innerHTML = html;
+    }
+
+    nextEl.textContent = nextPhrase ? nextPhrase.text : '';
   }
 
   function finishSong() {
@@ -8442,7 +9008,29 @@ ${easyLines.join('\n')}
     window.AudioEngine.pausePlayback();
     window.Controls.releaseAllHeld();
     setText('pause-song-name', `${session.songMeta.artist} — ${session.songMeta.name}`);
+
+    // Populate Practice Section Jump dropdown
+    const secSel = document.getElementById('pause-section-select');
+    if (secSel) {
+      const opts = [`<option value="-2">FULL SONG (0:00)</option>`];
+      for (const s of sections) {
+        if (s.startTime > 0.5) {
+          opts.push(`<option value="${Math.max(0, s.startTime - 1.5).toFixed(2)}">${escapeLyricHtml(s.name.toUpperCase())} (${formatSec(s.startTime)})</option>`);
+        }
+      }
+      secSel.innerHTML = opts.join('');
+    }
+
     document.getElementById('overlay-pause').classList.remove('hidden');
+  }
+
+  function jumpToPracticeSection(startSec) {
+    if (!session) return;
+    startSession({
+      ...session,
+      noFail: true,
+      startFromSec: Number(startSec)
+    });
   }
 
   function resume() {
@@ -8456,7 +9044,7 @@ ${easyLines.join('\n')}
   function restart({ forceNoFail = false } = {}) {
     if (!session) return;
     if (forceNoFail) session.noFail = true;
-    startSession(session);
+    startSession({ ...session, startFromSec: -window.AudioEngine.PRE_ROLL_SEC });
   }
 
   function stopSession() {
@@ -8507,6 +9095,7 @@ ${easyLines.join('\n')}
     pause,
     resume,
     restart,
+    jumpToPracticeSection,
     isActive: () => active,
     isPaused: () => paused
   };
@@ -8523,14 +9112,17 @@ ${easyLines.join('\n')}
 (function () {
   'use strict';
 
-  const SETTINGS_KEY = 'webhero_settings_v2';
+  const SETTINGS_KEY = 'webhero_settings_v3';
   const SCORES_KEY = 'webhero_scores_v1';
 
   const settings = {
     audioOffsetMs: 0,
     masterVol: 85,
-    sfxVol: 75,
+    sfxVol: 65,
+    spVol: 35,
+    uiVol: 60,
     noteSpeed: 7,
+    neckTheme: 'rosewood',
     muteOnMiss: true,
     autoSp: false,
     showTimingMs: false,
@@ -8579,10 +9171,15 @@ ${easyLines.join('\n')}
     const prev = highScores[key];
     if (!prev || summary.score > prev.score) {
       highScores[key] = {
+        name: summary.songMeta.name,
+        artist: summary.songMeta.artist,
+        instrument: summary.instrument,
+        difficulty: summary.difficulty,
         score: summary.score,
         stars: summary.stars,
         pct: Math.round(summary.pct * 10) / 10,
-        fc: Boolean(summary.isFullCombo || prev?.fc)
+        fc: Boolean(summary.isFullCombo || prev?.fc),
+        ts: Date.now()
       };
       try {
         localStorage.setItem(SCORES_KEY, JSON.stringify(highScores));
@@ -8962,7 +9559,8 @@ ${easyLines.join('\n')}
         leftyFlip,
         getAudioOffsetMs: () => settings.audioOffsetMs,
         getAutoSp: () => settings.autoSp,
-        getShowTimingMs: () => settings.showTimingMs
+        getShowTimingMs: () => settings.showTimingMs,
+        getNeckTheme: () => settings.neckTheme
       });
     } catch (err) {
       console.error(err);
@@ -9109,7 +9707,17 @@ ${easyLines.join('\n')}
 
     document.getElementById('opt-sfx-vol').value = settings.sfxVol;
     document.getElementById('val-sfx-vol').textContent = `${settings.sfxVol}%`;
-    window.AudioEngine.setSfxVolume(settings.sfxVol / 100);
+    window.AudioEngine.setMissSfxVolume(settings.sfxVol / 100);
+
+    document.getElementById('opt-sp-vol').value = settings.spVol;
+    document.getElementById('val-sp-vol').textContent = `${settings.spVol}%`;
+    window.AudioEngine.setSpSfxVolume(settings.spVol / 100);
+
+    document.getElementById('opt-ui-vol').value = settings.uiVol;
+    document.getElementById('val-ui-vol').textContent = `${settings.uiVol}%`;
+    window.AudioEngine.setUiSfxVolume(settings.uiVol / 100);
+
+    document.getElementById('opt-neck-theme').value = settings.neckTheme || 'rosewood';
 
     document.getElementById('opt-highway-speed').value = settings.noteSpeed;
     document.getElementById('val-highway-speed').textContent = String(settings.noteSpeed);
@@ -9132,6 +9740,58 @@ ${easyLines.join('\n')}
     document.getElementById('modal-controls').classList.remove('hidden');
   }
 
+  function openScoresModal() {
+    const box = document.getElementById('scores-list-box');
+    const entries = Object.values(highScores)
+      .filter((x) => x && typeof x.score === 'number')
+      .sort((a, b) => b.score - a.score);
+
+    if (!entries.length) {
+      box.innerHTML = `<div class="song-list-status">NO TOUR RECORDS YET — COMPLETE A SONG TO POST YOUR FIRST HIGH SCORE.</div>`;
+    } else {
+      box.innerHTML = entries
+        .map((rec) => `<div class="score-record-row">
+          <div class="score-rec-left">
+            <strong>${escapeHtml(rec.name || 'Custom Track')}</strong>
+            <span>${escapeHtml(rec.artist || 'Artist')} • ${escapeHtml((rec.difficulty || 'expert').toUpperCase())} ${escapeHtml((rec.instrument || 'guitar').toUpperCase())}</span>
+          </div>
+          <div class="score-rec-right">
+            <strong>${rec.score.toLocaleString()}</strong>
+            <span>${rec.fc ? 'FC • ' : ''}${rec.stars}* • ${rec.pct}%</span>
+          </div>
+        </div>`)
+        .join('');
+    }
+    document.getElementById('modal-scores').classList.remove('hidden');
+  }
+
+  function wireLobbyAudioFeedback() {
+    const hoverSel = '.gh-slab, .amp-btn, .amp-switch-btn, .lib-tab, .preset-chip, .song-row, .gh-stamp-btn, .gh-small-btn, .bind-slot-btn';
+    let lastHoveredEl = null;
+
+    document.addEventListener('mouseover', (e) => {
+      const target = e.target.closest(hoverSel);
+      if (target && target !== lastHoveredEl) {
+        lastHoveredEl = target;
+        window.AudioEngine.playUiHover();
+      } else if (!target) {
+        lastHoveredEl = null;
+      }
+    });
+
+    document.addEventListener('click', (e) => {
+      const btn = e.target.closest('button, .song-row, .brand-logo, .toggle-tag');
+      if (!btn) return;
+      if (btn.id === 'btn-play-song') {
+        window.AudioEngine.playUiLaunch();
+      } else if (btn.classList.contains('modal-close-btn') || btn.id === 'btn-home-logo' || btn.id === 'btn-pause-quit') {
+        window.AudioEngine.playUiBack();
+      } else {
+        window.AudioEngine.playUiSelect();
+      }
+    });
+  }
+
   function openSettingsModal() {
     syncSettingsDOM();
     document.getElementById('modal-settings').classList.remove('hidden');
@@ -9142,6 +9802,13 @@ ${easyLines.join('\n')}
     document.getElementById('btn-home-logo').addEventListener('click', () => showScreen('screen-home'));
     document.getElementById('btn-control-mode-pill').addEventListener('click', () => {
       window.Controls.setGamepadMode(!window.Controls.isGamepadMode());
+    });
+    document.getElementById('btn-open-scores').addEventListener('click', openScoresModal);
+    document.getElementById('btn-close-scores').addEventListener('click', () => {
+      document.getElementById('modal-scores').classList.add('hidden');
+    });
+    document.getElementById('btn-done-scores').addEventListener('click', () => {
+      document.getElementById('modal-scores').classList.add('hidden');
     });
     document.getElementById('btn-open-controls').addEventListener('click', openControlsModal);
     document.getElementById('btn-open-settings').addEventListener('click', openSettingsModal);
@@ -9243,6 +9910,10 @@ ${easyLines.join('\n')}
     document.getElementById('btn-hud-pause').addEventListener('click', () => window.Gameplay.pause());
     document.getElementById('btn-pause-resume').addEventListener('click', () => window.Gameplay.resume());
     document.getElementById('btn-pause-restart').addEventListener('click', () => window.Gameplay.restart());
+    document.getElementById('btn-pause-jump').addEventListener('click', () => {
+      const sec = Number(document.getElementById('pause-section-select').value || -2);
+      window.Gameplay.jumpToPracticeSection(sec);
+    });
     document.getElementById('btn-pause-controls').addEventListener('click', openControlsModal);
     document.getElementById('btn-pause-settings').addEventListener('click', openSettingsModal);
     document.getElementById('btn-pause-quit').addEventListener('click', () => {
@@ -9312,6 +9983,21 @@ ${easyLines.join('\n')}
     document.getElementById('opt-sfx-vol').addEventListener('input', (e) => {
       settings.sfxVol = Number(e.target.value);
       syncSettingsDOM();
+      saveSettings();
+      window.AudioEngine.playMissClack();
+    });
+    document.getElementById('opt-sp-vol').addEventListener('input', (e) => {
+      settings.spVol = Number(e.target.value);
+      syncSettingsDOM();
+      saveSettings();
+    });
+    document.getElementById('opt-ui-vol').addEventListener('input', (e) => {
+      settings.uiVol = Number(e.target.value);
+      syncSettingsDOM();
+      saveSettings();
+    });
+    document.getElementById('opt-neck-theme').addEventListener('change', (e) => {
+      settings.neckTheme = e.target.value;
       saveSettings();
     });
     document.getElementById('opt-highway-speed').addEventListener('input', (e) => {
@@ -9405,6 +10091,7 @@ ${easyLines.join('\n')}
     });
     syncSettingsDOM();
     wireEvents();
+    wireLobbyAudioFeedback();
   }
 
   if (document.readyState === 'loading') {

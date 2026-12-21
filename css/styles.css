@@ -1176,16 +1176,61 @@ input[type="range"] {
   max-width: 46vw;
 }
 
+.hud-lyrics-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-height: 46px;
+}
+
 .hud-lyrics {
   font-family: var(--font-poster);
-  font-size: 21px;
+  font-size: 22px;
   font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 1px;
+  letter-spacing: 0.8px;
   color: var(--paper-bone);
   text-align: center;
   text-shadow: -2px -2px 0 #000, 2px -2px 0 #000, -2px 2px 0 #000, 3px 4px 0 #000;
   min-height: 26px;
+}
+
+.hud-lyrics .lyr-sung {
+  color: #d8c39e;
+}
+
+.hud-lyrics .lyr-active {
+  color: #ffe066;
+  text-shadow:
+    -2px -2px 0 #000,
+     2px -2px 0 #000,
+     0    0  14px rgba(255, 210, 60, 0.95),
+     0    0  26px rgba(217, 91, 22, 0.75);
+  display: inline-block;
+  transform: translateY(-1px) scale(1.06);
+}
+
+body.sp-active .hud-lyrics .lyr-active {
+  color: #70f3ff;
+  text-shadow:
+    -2px -2px 0 #000,
+     2px -2px 0 #000,
+     0    0  16px rgba(56, 232, 255, 0.98);
+}
+
+.hud-lyrics .lyr-pending {
+  color: rgba(244, 238, 226, 0.86);
+}
+
+.hud-lyrics-next {
+  font-family: var(--font-poster);
+  font-size: 14.5px;
+  font-weight: 500;
+  letter-spacing: 0.7px;
+  color: rgba(205, 198, 186, 0.46);
+  text-align: center;
+  text-shadow: 1px 2px 3px rgba(0, 0, 0, 0.92);
+  min-height: 18px;
 }
 
 .hud-section {
@@ -1983,6 +2028,72 @@ input[type="range"] {
   flex-direction: column;
   gap: 5px;
 }
+.setting-block.two-sliders {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+
+.pause-practice-box {
+  background: #0d0a09;
+  border: 2px solid #3c3027;
+  padding: 8px 10px;
+  margin-bottom: 12px;
+  text-align: left;
+}
+.pause-practice-box label {
+  display: block;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 1.2px;
+  color: var(--brass-gold);
+  margin-bottom: 5px;
+}
+.pause-sec-row {
+  display: flex;
+  gap: 8px;
+}
+
+.scores-list-box {
+  max-height: 360px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.score-record-row {
+  background: #0e0b0a;
+  border: 2px solid #382d25;
+  border-left: 6px solid var(--brass-gold);
+  padding: 8px 12px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+.score-rec-left strong {
+  display: block;
+  font-size: 15px;
+  color: var(--paper-bone);
+}
+.score-rec-left span {
+  font-size: 11.5px;
+  color: var(--paper-aged);
+}
+.score-rec-right {
+  text-align: right;
+}
+.score-rec-right strong {
+  display: block;
+  font-size: 18px;
+  color: var(--brass-bright);
+}
+.score-rec-right span {
+  font-size: 11.5px;
+  color: var(--fret-green);
+  font-weight: 700;
+}
+
 .setting-head {
   display: flex;
   justify-content: space-between;

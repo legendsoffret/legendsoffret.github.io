@@ -475,11 +475,18 @@
 
     const tempoMap = buildTempoMap(metadata.resolution, bpmEvents, anchorEvents);
 
-    // 3. Parse [Events] (Sections & Lyrics)
+    // 3. Parse [Events] (Sections & Word-Timed Karaoke Lyrics)
     const practiceSections = [];
     const lyrics = [];
-    let activeLyricLine = [];
-    let activeLyricStartSec = 0;
+    let activeTokens = [];
+    let activePhraseStartSec = 0;
+
+    const flushLyricPhrase = (explicitEndSec = null) => {
+      if (!activeTokens.length) return;
+      const built = buildLyricPhraseObject(activeTokens, activePhraseStartSec, explicitEndSec);
+      if (built) lyrics.push(built);
+      activeTokens = [];
+    };
 
     for (const line of sections.Events || []) {
       const m = line.match(/^(\d+)\s*=\s*E\s+"?([^"]+)"?$/);
@@ -495,25 +502,26 @@
           .trim();
         if (cleanSec) practiceSections.push({ tick, time: tSec, name: cleanSec });
       } else if (rawText === 'phrase_start') {
-        if (activeLyricLine.length) {
-          lyrics.push({ time: activeLyricStartSec, text: joinLyricTokens(activeLyricLine) });
-        }
-        activeLyricLine = [];
-        activeLyricStartSec = tSec;
+        flushLyricPhrase(tSec);
+        activePhraseStartSec = tSec;
       } else if (rawText === 'phrase_end') {
-        if (activeLyricLine.length) {
-          lyrics.push({ time: activeLyricStartSec, text: joinLyricTokens(activeLyricLine), endTime: tSec });
-          activeLyricLine = [];
-        }
+        flushLyricPhrase(tSec);
       } else if (/^lyric\s+/i.test(rawText)) {
         const word = rawText.replace(/^lyric\s+/i, '').trim();
-        if (!activeLyricLine.length) activeLyricStartSec = tSec;
-        activeLyricLine.push(word);
+        if (activeTokens.length > 0) {
+          const prevT = activeTokens[activeTokens.length - 1].time;
+          // Auto-wrap if chart omitted phrase_start/phrase_end and there is a long gap or long line
+          if (tSec - prevT > 2.4 && activeTokens.length >= 4) {
+            flushLyricPhrase(tSec - 0.1);
+          } else if (activeTokens.length >= 12 && !activeTokens[activeTokens.length - 1].raw.endsWith('-')) {
+            flushLyricPhrase(tSec);
+          }
+        }
+        if (!activeTokens.length) activePhraseStartSec = tSec;
+        activeTokens.push({ time: tSec, raw: word });
       }
     }
-    if (activeLyricLine.length) {
-      lyrics.push({ time: activeLyricStartSec, text: joinLyricTokens(activeLyricLine) });
-    }
+    flushLyricPhrase(null);
 
     // 4. Parse Instrument & Difficulty tracks
     const hopoThreshold = getHopoThresholdTicks(metadata.resolution, iniOptions, metadata.hopoThreshold);
@@ -616,18 +624,49 @@
     };
   }
 
-  function joinLyricTokens(tokens) {
-    let out = '';
-    for (const tok of tokens) {
-      const clean = tok.replace(/[+#^=%$]/g, '').trim();
-      if (!clean) continue;
-      if (out.endsWith('-')) {
-        out = out.slice(0, -1) + clean;
-      } else {
-        out += (out ? ' ' : '') + clean;
-      }
+  /**
+   * Build a word/syllable-timed karaoke lyric phrase object from raw { time, raw } events
+   */
+  function buildLyricPhraseObject(rawTokens, phraseStartSec, explicitEndSec) {
+    const tokens = [];
+    let prevJoinedSyllable = false;
+    let plainText = '';
+
+    for (const item of rawTokens) {
+      let s = String(item.raw || '').trim();
+      if (!s || s === '+') continue; // '+' is pitch-slide hold on previous syllable
+
+      // Strip Rock Band / Clone Hero non-pitched / talkie / harmony control symbols
+      s = s.replace(/[+#^%$§]/g, '').replace(/=/g, '-').trim();
+      if (!s) continue;
+
+      const joinsNext = s.endsWith('-') && s.length > 1;
+      const display = joinsNext ? s.slice(0, -1) : s;
+      if (!display) continue;
+
+      const spaceBefore = tokens.length > 0 && !prevJoinedSyllable;
+      tokens.push({
+        time: item.time,
+        text: display,
+        spaceBefore
+      });
+      plainText += (spaceBefore ? ' ' : '') + display;
+      prevJoinedSyllable = joinsNext;
     }
-    return out.replace(/-$/g, '');
+
+    if (!tokens.length) return null;
+    const lastTokTime = tokens[tokens.length - 1].time;
+    const startTime = Math.min(phraseStartSec, tokens[0].time);
+    const endTime = explicitEndSec && explicitEndSec > lastTokTime
+      ? explicitEndSec
+      : lastTokTime + 2.8;
+
+    return {
+      time: startTime,
+      endTime,
+      text: plainText,
+      tokens
+    };
   }
 
   /* ==========================================================================
@@ -806,22 +845,52 @@
       }
 
       if (trk.name === 'PART VOCALS') {
-        let curPhrase = [];
-        let phraseStartSec = 0;
+        // Pair MIDI phrase markers (pitch 105 / 106) with exact syllable timestamps!
+        const phraseSpans = [];
+        const openPhrase = new Map();
+        const lyricMeta = [];
+
         for (const ev of trk.events) {
           if (ev.kind === 'on' && (ev.pitch === 105 || ev.pitch === 106)) {
-            if (curPhrase.length) {
-              lyrics.push({ time: phraseStartSec, text: joinLyricTokens(curPhrase) });
-              curPhrase = [];
+            if (!openPhrase.has(ev.pitch)) openPhrase.set(ev.pitch, ev.tick);
+          } else if (ev.kind === 'off' && (ev.pitch === 105 || ev.pitch === 106)) {
+            if (openPhrase.has(ev.pitch)) {
+              const st = openPhrase.get(ev.pitch);
+              openPhrase.delete(ev.pitch);
+              phraseSpans.push({
+                startSec: tempoMap.tickToSec(st) + totalOffsetSec,
+                endSec: tempoMap.tickToSec(Math.max(st, ev.tick)) + totalOffsetSec
+              });
             }
-            phraseStartSec = tempoMap.tickToSec(ev.tick) + totalOffsetSec;
           } else if (ev.kind === 'text' && !ev.text.startsWith('[')) {
-            if (!curPhrase.length) phraseStartSec = tempoMap.tickToSec(ev.tick) + totalOffsetSec;
-            curPhrase.push(ev.text);
+            lyricMeta.push({
+              time: tempoMap.tickToSec(ev.tick) + totalOffsetSec,
+              raw: ev.text
+            });
           }
         }
-        if (curPhrase.length) {
-          lyrics.push({ time: phraseStartSec, text: joinLyricTokens(curPhrase) });
+
+        if (phraseSpans.length > 0) {
+          phraseSpans.sort((a, b) => a.startSec - b.startSec);
+          for (const sp of phraseSpans) {
+            const matching = lyricMeta.filter((m) => m.time >= sp.startSec - 0.04 && m.time <= sp.endSec + 0.04);
+            const built = buildLyricPhraseObject(matching, sp.startSec, sp.endSec);
+            if (built) lyrics.push(built);
+          }
+        } else if (lyricMeta.length > 0) {
+          let bucket = [];
+          for (const m of lyricMeta) {
+            if (bucket.length > 0 && (m.time - bucket[bucket.length - 1].time > 2.2 || bucket.length >= 10)) {
+              const built = buildLyricPhraseObject(bucket, bucket[0].time, m.time - 0.05);
+              if (built) lyrics.push(built);
+              bucket = [];
+            }
+            bucket.push(m);
+          }
+          if (bucket.length) {
+            const built = buildLyricPhraseObject(bucket, bucket[0].time, null);
+            if (built) lyrics.push(built);
+          }
         }
         continue;
       }

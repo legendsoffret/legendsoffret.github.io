@@ -71,6 +71,9 @@
   let currentSolo = null;
   let toastTimer = null;
   const recentNoteTimes = [];
+  let outroUnmuted = false;
+  let outroFinishAtMs = 0;
+  let lastLyricRenderKey = '';
 
   let onSongComplete = null;
   let onSongFailed = null;
@@ -178,13 +181,34 @@
 
     currentSolo = null;
     recentNoteTimes.length = 0;
+    outroUnmuted = false;
+    outroFinishAtMs = 0;
+    lastLyricRenderKey = '';
     document.body.classList.remove('sp-active');
 
     window.HighwayRenderer.clearEffects();
     window.HighwayRenderer.resize();
 
+    const startFromSec = typeof config.startFromSec === 'number'
+      ? config.startFromSec
+      : -window.AudioEngine.PRE_ROLL_SEC;
+
+    // If jumping to a practice section mid-song, mark earlier notes skipped cleanly
+    if (startFromSec > 0) {
+      for (const n of notes) {
+        if (n.time < startFromSec + 1.1) {
+          n.hit = true;
+          n.sustainActive = false;
+        } else {
+          break;
+        }
+      }
+      advanceEvalCursor();
+      drawCursor = evalCursor;
+    }
+
     window.AudioEngine.startPlayback({
-      fromSongTime: -window.AudioEngine.PRE_ROLL_SEC,
+      fromSongTime: startFromSec,
       rate: songSpeed,
       instrument
     });
@@ -194,6 +218,7 @@
     setText('hud-song-artist', `${songMeta.artist} • ${stemLabel}`);
     setText('hud-diff-badge', `${difficulty.toUpperCase()} ${instrument.toUpperCase()}`);
     setText('hud-lyrics', '');
+    setText('hud-lyrics-next', '');
     document.getElementById('hud-solo-box').classList.add('hidden');
     document.getElementById('hud-fc-indicator').classList.remove('broken');
     document.getElementById('overlay-pause').classList.add('hidden');
@@ -586,6 +611,7 @@
 
   function registerNoteMiss(note) {
     if (note.hit || note.missed) return;
+    const hadStreak = streak > 0;
     note.missed = true;
     notesMissed++;
     streak = 0;
@@ -593,6 +619,13 @@
     canHopo = false;
     resetHopoPreHold();
     document.getElementById('hud-fc-indicator').classList.add('broken');
+
+    // Play muted electric guitar flub if player was actively fretting wrong or dropped an active combo/HOPO
+    const nowMs = performance.now();
+    if (nowMs - lastOverstrumSfxMs > 175 && (window.Controls.getHeldMask() !== 0 || hadStreak)) {
+      window.AudioEngine.playMissClack();
+      lastOverstrumSfxMs = nowMs;
+    }
 
     if (note.spPhraseId >= 0) {
       const phrase = spPhrases.find((p) => p.id === note.spPhraseId);
@@ -840,19 +873,28 @@
       spActive,
       soloActive: Boolean(currentSolo),
       leftyFlip: session.leftyFlip,
+      neckTheme: session.getNeckTheme ? session.getNeckTheme() : 'rosewood',
       scrollOffset: t
     }, dt);
 
-    // 10. Update HUD & Check Song End
-    const songDur = Math.max(
-      window.AudioEngine.getDuration(),
-      notes.length ? notes[notes.length - 1].endTime + 1.5 : 10
-    );
+    // 10. Update HUD & Full-Outro Song Completion (never cuts off songs like In the End early!)
+    const audioDur = window.AudioEngine.getDuration();
+    const lastNoteEnd = notes.length ? notes[notes.length - 1].endTime : 0;
+    const songDur = Math.max(audioDur, lastNoteEnd + 1.5);
     updateHudDOM(t, songDur);
 
-    const lastNoteEnd = notes.length ? notes[notes.length - 1].endTime : 0;
-    if (t >= Math.max(lastNoteEnd + 1.6, songDur - 0.15) && evalCursor >= notes.length) {
-      finishSong();
+    if (evalCursor >= notes.length && t > lastNoteEnd + 0.35 && !outroUnmuted) {
+      outroUnmuted = true;
+      window.AudioEngine.unmuteForOutro();
+    }
+
+    const audioFinished = window.AudioEngine.hasAllAudioEnded() || t >= songDur + 1.2;
+    if (evalCursor >= notes.length && t >= lastNoteEnd + 0.8 && audioFinished) {
+      if (outroFinishAtMs === 0) {
+        outroFinishAtMs = nowMs + 600;
+      } else if (nowMs >= outroFinishAtMs) {
+        finishSong();
+      }
     }
   }
 
@@ -953,6 +995,10 @@
     updateSectionAndLyricsDOM(t);
   }
 
+  function escapeLyricHtml(s) {
+    return String(s).replace(/[<>&"]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' }[c]));
+  }
+
   function updateSectionAndLyricsDOM(t) {
     const secEl = document.getElementById('hud-section');
     if (secEl) {
@@ -971,17 +1017,71 @@
       }
     }
 
-    if (lyrics.length) {
-      let line = '';
-      for (let i = lyrics.length - 1; i >= 0; i--) {
-        if (t >= lyrics[i].time - 0.12) {
-          const endT = lyrics[i].endTime || (lyrics[i].time + 4.5);
-          if (t <= endT + 0.6) line = lyrics[i].text;
-          break;
-        }
+    if (!lyrics.length) return;
+
+    // Find current active lyric phrase (or pre-show upcoming phrase 1.2s before first syllable)
+    let curIdx = -1;
+    for (let i = 0; i < lyrics.length; i++) {
+      const ph = lyrics[i];
+      const nextPh = i + 1 < lyrics.length ? lyrics[i + 1] : null;
+      const effectiveEnd = nextPh ? Math.min(ph.endTime + 0.4, nextPh.time - 0.05) : ph.endTime + 0.6;
+      if (t >= ph.time - 1.1 && t <= effectiveEnd) {
+        curIdx = i;
       }
-      setText('hud-lyrics', line);
+      if (ph.time > t + 1.1) break;
     }
+
+    const curEl = document.getElementById('hud-lyrics');
+    const nextEl = document.getElementById('hud-lyrics-next');
+    if (!curEl || !nextEl) return;
+
+    if (curIdx < 0) {
+      // Between distant vocal verses: preview next incoming line subtly if < 4s away
+      const upcomingIdx = lyrics.findIndex((p) => p.time > t && p.time - t <= 4.0);
+      const key = `idle_${upcomingIdx}`;
+      if (lastLyricRenderKey !== key) {
+        lastLyricRenderKey = key;
+        curEl.innerHTML = '';
+        nextEl.textContent = upcomingIdx >= 0 ? lyrics[upcomingIdx].text : '';
+      }
+      return;
+    }
+
+    const phrase = lyrics[curIdx];
+    const tokens = phrase.tokens || [];
+    let activeTokIdx = -1;
+    for (let i = 0; i < tokens.length; i++) {
+      if (t >= tokens[i].time - 0.04) {
+        activeTokIdx = i;
+      } else {
+        break;
+      }
+    }
+
+    const nextPhrase = (curIdx + 1 < lyrics.length && lyrics[curIdx + 1].time - t <= 16)
+      ? lyrics[curIdx + 1]
+      : null;
+
+    const renderKey = `${curIdx}_${activeTokIdx}_${nextPhrase ? curIdx + 1 : -1}`;
+    if (lastLyricRenderKey === renderKey) return;
+    lastLyricRenderKey = renderKey;
+
+    if (!tokens.length) {
+      curEl.textContent = phrase.text;
+    } else {
+      let html = '';
+      for (let i = 0; i < tokens.length; i++) {
+        const tok = tokens[i];
+        if (tok.spaceBefore) html += ' ';
+        const cls = i < activeTokIdx
+          ? 'lyr-sung'
+          : (i === activeTokIdx ? 'lyr-active' : 'lyr-pending');
+        html += `<span class="${cls}">${escapeLyricHtml(tok.text)}</span>`;
+      }
+      curEl.innerHTML = html;
+    }
+
+    nextEl.textContent = nextPhrase ? nextPhrase.text : '';
   }
 
   function finishSong() {
@@ -1033,7 +1133,29 @@
     window.AudioEngine.pausePlayback();
     window.Controls.releaseAllHeld();
     setText('pause-song-name', `${session.songMeta.artist} — ${session.songMeta.name}`);
+
+    // Populate Practice Section Jump dropdown
+    const secSel = document.getElementById('pause-section-select');
+    if (secSel) {
+      const opts = [`<option value="-2">FULL SONG (0:00)</option>`];
+      for (const s of sections) {
+        if (s.startTime > 0.5) {
+          opts.push(`<option value="${Math.max(0, s.startTime - 1.5).toFixed(2)}">${escapeLyricHtml(s.name.toUpperCase())} (${formatSec(s.startTime)})</option>`);
+        }
+      }
+      secSel.innerHTML = opts.join('');
+    }
+
     document.getElementById('overlay-pause').classList.remove('hidden');
+  }
+
+  function jumpToPracticeSection(startSec) {
+    if (!session) return;
+    startSession({
+      ...session,
+      noFail: true,
+      startFromSec: Number(startSec)
+    });
   }
 
   function resume() {
@@ -1047,7 +1169,7 @@
   function restart({ forceNoFail = false } = {}) {
     if (!session) return;
     if (forceNoFail) session.noFail = true;
-    startSession(session);
+    startSession({ ...session, startFromSec: -window.AudioEngine.PRE_ROLL_SEC });
   }
 
   function stopSession() {
@@ -1098,6 +1220,7 @@
     pause,
     resume,
     restart,
+    jumpToPracticeSection,
     isActive: () => active,
     isPaused: () => paused
   };

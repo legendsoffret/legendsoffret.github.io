@@ -69,6 +69,10 @@
         <span class="led-dot" id="mode-led"></span>
         <span>PICK MODE: <strong id="lbl-control-mode">STRUM</strong></span>
       </button>
+      <button id="btn-open-scores" class="amp-btn">
+        <svg class="ico"><use href="#ico-star"/></svg>
+        <span>RECORDS</span>
+      </button>
       <button id="btn-open-controls" class="amp-btn">
         <svg class="ico"><use href="#ico-guitar"/></svg>
         <span>CONTROLS</span>
@@ -333,9 +337,12 @@
   <section id="screen-game" class="screen">
     <canvas id="game-canvas"></canvas>
 
-    <!-- Center Lyrics & Solo Banner -->
+    <!-- Center Karaoke Lyrics (Active Word Highlight + Next Line Preview) & Solo Banner -->
     <div class="hud-top-center">
-      <div id="hud-lyrics" class="hud-lyrics"></div>
+      <div id="hud-lyrics-box" class="hud-lyrics-box">
+        <div id="hud-lyrics" class="hud-lyrics"></div>
+        <div id="hud-lyrics-next" class="hud-lyrics-next"></div>
+      </div>
       <div id="hud-section" class="hud-section hidden"></div>
       <div id="hud-solo-box" class="hud-solo-box hidden">
         <div class="solo-header">GUITAR SOLO</div>
@@ -435,9 +442,16 @@
       <div class="overlay-box">
         <h2>SHOW PAUSED</h2>
         <p id="pause-song-name" class="overlay-sub"></p>
+        <div class="pause-practice-box" id="pause-practice-box">
+          <label for="pause-section-select">JUMP TO SECTION (PRACTICE)</label>
+          <div class="pause-sec-row">
+            <select id="pause-section-select" class="gh-select full"></select>
+            <button id="btn-pause-jump" class="gh-stamp-btn">GO</button>
+          </div>
+        </div>
         <div class="overlay-menu">
           <button id="btn-pause-resume" class="gh-slab primary"><span class="slab-body"><span class="slab-title">RESUME</span></span></button>
-          <button id="btn-pause-restart" class="gh-slab"><span class="slab-body"><span class="slab-title">RESTART SONG</span></span></button>
+          <button id="btn-pause-restart" class="gh-slab"><span class="slab-body"><span class="slab-title">RESTART FULL SONG</span></span></button>
           <button id="btn-pause-controls" class="gh-slab"><span class="slab-body"><span class="slab-title">CHANGE CONTROLS</span></span></button>
           <button id="btn-pause-settings" class="gh-slab"><span class="slab-body"><span class="slab-title">AUDIO &amp; SYNC</span></span></button>
           <button id="btn-pause-quit" class="gh-slab danger"><span class="slab-body"><span class="slab-title">QUIT TO SETLIST</span></span></button>
@@ -612,26 +626,55 @@
 
         <div class="setting-block">
           <div class="setting-head">
-            <label for="opt-master-vol">MASTER AMP GAIN</label>
+            <label for="opt-master-vol">MASTER MUSIC VOLUME</label>
             <strong id="val-master-vol">85%</strong>
           </div>
           <input type="range" id="opt-master-vol" min="0" max="100" step="5" value="85" />
         </div>
 
-        <div class="setting-block">
-          <div class="setting-head">
-            <label for="opt-sfx-vol">FRET CLACK &amp; CROWD FX</label>
-            <strong id="val-sfx-vol">75%</strong>
+        <div class="setting-block two-sliders">
+          <div>
+            <div class="setting-head">
+              <label for="opt-sfx-vol">MISSED FRET GUITAR FX</label>
+              <strong id="val-sfx-vol">65%</strong>
+            </div>
+            <input type="range" id="opt-sfx-vol" min="0" max="100" step="5" value="65" />
           </div>
-          <input type="range" id="opt-sfx-vol" min="0" max="100" step="5" value="75" />
+          <div>
+            <div class="setting-head">
+              <label for="opt-sp-vol">STAR POWER &amp; THUNDER FX</label>
+              <strong id="val-sp-vol">35%</strong>
+            </div>
+            <input type="range" id="opt-sp-vol" min="0" max="100" step="5" value="35" />
+          </div>
+        </div>
+
+        <div class="setting-block two-sliders">
+          <div>
+            <div class="setting-head">
+              <label for="opt-ui-vol">LOBBY &amp; BUTTON SOUNDS</label>
+              <strong id="val-ui-vol">60%</strong>
+            </div>
+            <input type="range" id="opt-ui-vol" min="0" max="100" step="5" value="60" />
+          </div>
+          <div>
+            <div class="setting-head">
+              <label for="opt-highway-speed">DEFAULT NOTE SPEED</label>
+              <strong id="val-highway-speed">7</strong>
+            </div>
+            <input type="range" id="opt-highway-speed" min="3" max="15" step="1" value="7" />
+          </div>
         </div>
 
         <div class="setting-block">
           <div class="setting-head">
-            <label for="opt-highway-speed">DEFAULT HYPERSPEED (NOTE SPEED)</label>
-            <strong id="val-highway-speed">7</strong>
+            <label for="opt-neck-theme">FRETBOARD NECK STYLE</label>
           </div>
-          <input type="range" id="opt-highway-speed" min="3" max="15" step="1" value="7" />
+          <select id="opt-neck-theme" class="gh-select full">
+            <option value="rosewood" selected>ROSEWOOD CLASSIC (DEFAULT)</option>
+            <option value="ebony">OBSIDIAN EBONY STEALTH</option>
+            <option value="translucent">TRANSLUCENT STAGE GLASS (65%)</option>
+          </select>
         </div>
 
         <div class="setting-toggles-grid">
@@ -656,6 +699,23 @@
 
       <div class="modal-footer">
         <button id="btn-done-settings" class="gh-stamp-btn primary">DONE</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL 3: HIGH-SCORE HALL OF FAME ==================== -->
+  <div id="modal-scores" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-window">
+      <div class="modal-header">
+        <div>
+          <h2>TOUR RECORDS &amp; HIGH SCORES</h2>
+          <p class="modal-sub">YOUR PERSONAL BEST RUNS SAVED IN THIS BROWSER.</p>
+        </div>
+        <button id="btn-close-scores" class="modal-close-btn">X</button>
+      </div>
+      <div id="scores-list-box" class="scores-list-box"></div>
+      <div class="modal-footer">
+        <button id="btn-done-scores" class="gh-stamp-btn primary">CLOSE</button>
       </div>
     </div>
   </div>

@@ -492,6 +492,7 @@
       spActive,
       soloActive,
       leftyFlip,
+      neckTheme,
       scrollOffset
     } = state;
 
@@ -505,16 +506,16 @@
         geom.centerX, geom.yStrike * 0.6, 40,
         geom.centerX, geom.yStrike * 0.6, Math.max(width, height) * 0.75
       );
-      flashGrad.addColorStop(0, `rgba(185, 250, 255, ${screenFlashAlpha * 0.65})`);
-      flashGrad.addColorStop(0.5, `rgba(45, 225, 255, ${screenFlashAlpha * 0.28})`);
+      flashGrad.addColorStop(0, `rgba(185, 250, 255, ${screenFlashAlpha * 0.45})`);
+      flashGrad.addColorStop(0.5, `rgba(45, 225, 255, ${screenFlashAlpha * 0.20})`);
       flashGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
       ctx.fillStyle = flashGrad;
       ctx.fillRect(0, 0, width, height);
       ctx.restore();
     }
 
-    // 1. 3D Rosewood Neck & Tarnished Brass Binding Rails
-    drawFretboard(geom, songTime, visibleSec, spActive, soloActive, scrollOffset, dt);
+    // 1. 3D Fretboard Neck & Tarnished Brass Binding Rails
+    drawFretboard(geom, songTime, visibleSec, spActive, soloActive, scrollOffset, dt, neckTheme);
 
     // 2. Brushed Steel Fretwires
     drawBeatLines(geom, beatLines, songTime, visibleSec, spActive);
@@ -552,7 +553,7 @@
     updateAndDrawEffects(dt);
   }
 
-  function drawFretboard(geom, songTime, visibleSec, spActive, soloActive, scrollOffset, dt) {
+  function drawFretboard(geom, songTime, visibleSec, spActive, soloActive, scrollOffset, dt, neckTheme = 'rosewood') {
     const pTop = projectDepth(1.0, geom);
     const pBot = projectDepth(-0.14, geom);
 
@@ -573,6 +574,15 @@
       boardGrad.addColorStop(0.14, 'rgba(8, 28, 42, 0.94)');
       boardGrad.addColorStop(0.55, 'rgba(10, 34, 50, 0.97)');
       boardGrad.addColorStop(1, 'rgba(5, 16, 26, 0.99)');
+    } else if (neckTheme === 'ebony') {
+      boardGrad.addColorStop(0, 'rgba(10, 10, 12, 0)');
+      boardGrad.addColorStop(0.14, 'rgba(12, 12, 15, 0.96)');
+      boardGrad.addColorStop(0.5, '#111115');
+      boardGrad.addColorStop(1, '#08080a');
+    } else if (neckTheme === 'translucent') {
+      boardGrad.addColorStop(0, 'rgba(16, 12, 10, 0)');
+      boardGrad.addColorStop(0.14, 'rgba(20, 14, 12, 0.58)');
+      boardGrad.addColorStop(1, 'rgba(10, 8, 8, 0.68)');
     } else {
       boardGrad.addColorStop(0, 'rgba(26, 17, 12, 0)');
       boardGrad.addColorStop(0.14, 'rgba(30, 19, 13, 0.95)');

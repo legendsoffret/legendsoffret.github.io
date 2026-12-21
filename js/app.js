@@ -7,14 +7,17 @@
 (function () {
   'use strict';
 
-  const SETTINGS_KEY = 'webhero_settings_v2';
+  const SETTINGS_KEY = 'webhero_settings_v3';
   const SCORES_KEY = 'webhero_scores_v1';
 
   const settings = {
     audioOffsetMs: 0,
     masterVol: 85,
-    sfxVol: 75,
+    sfxVol: 65,
+    spVol: 35,
+    uiVol: 60,
     noteSpeed: 7,
+    neckTheme: 'rosewood',
     muteOnMiss: true,
     autoSp: false,
     showTimingMs: false,
@@ -63,10 +66,15 @@
     const prev = highScores[key];
     if (!prev || summary.score > prev.score) {
       highScores[key] = {
+        name: summary.songMeta.name,
+        artist: summary.songMeta.artist,
+        instrument: summary.instrument,
+        difficulty: summary.difficulty,
         score: summary.score,
         stars: summary.stars,
         pct: Math.round(summary.pct * 10) / 10,
-        fc: Boolean(summary.isFullCombo || prev?.fc)
+        fc: Boolean(summary.isFullCombo || prev?.fc),
+        ts: Date.now()
       };
       try {
         localStorage.setItem(SCORES_KEY, JSON.stringify(highScores));
@@ -446,7 +454,8 @@
         leftyFlip,
         getAudioOffsetMs: () => settings.audioOffsetMs,
         getAutoSp: () => settings.autoSp,
-        getShowTimingMs: () => settings.showTimingMs
+        getShowTimingMs: () => settings.showTimingMs,
+        getNeckTheme: () => settings.neckTheme
       });
     } catch (err) {
       console.error(err);
@@ -593,7 +602,17 @@
 
     document.getElementById('opt-sfx-vol').value = settings.sfxVol;
     document.getElementById('val-sfx-vol').textContent = `${settings.sfxVol}%`;
-    window.AudioEngine.setSfxVolume(settings.sfxVol / 100);
+    window.AudioEngine.setMissSfxVolume(settings.sfxVol / 100);
+
+    document.getElementById('opt-sp-vol').value = settings.spVol;
+    document.getElementById('val-sp-vol').textContent = `${settings.spVol}%`;
+    window.AudioEngine.setSpSfxVolume(settings.spVol / 100);
+
+    document.getElementById('opt-ui-vol').value = settings.uiVol;
+    document.getElementById('val-ui-vol').textContent = `${settings.uiVol}%`;
+    window.AudioEngine.setUiSfxVolume(settings.uiVol / 100);
+
+    document.getElementById('opt-neck-theme').value = settings.neckTheme || 'rosewood';
 
     document.getElementById('opt-highway-speed').value = settings.noteSpeed;
     document.getElementById('val-highway-speed').textContent = String(settings.noteSpeed);
@@ -616,6 +635,58 @@
     document.getElementById('modal-controls').classList.remove('hidden');
   }
 
+  function openScoresModal() {
+    const box = document.getElementById('scores-list-box');
+    const entries = Object.values(highScores)
+      .filter((x) => x && typeof x.score === 'number')
+      .sort((a, b) => b.score - a.score);
+
+    if (!entries.length) {
+      box.innerHTML = `<div class="song-list-status">NO TOUR RECORDS YET — COMPLETE A SONG TO POST YOUR FIRST HIGH SCORE.</div>`;
+    } else {
+      box.innerHTML = entries
+        .map((rec) => `<div class="score-record-row">
+          <div class="score-rec-left">
+            <strong>${escapeHtml(rec.name || 'Custom Track')}</strong>
+            <span>${escapeHtml(rec.artist || 'Artist')} • ${escapeHtml((rec.difficulty || 'expert').toUpperCase())} ${escapeHtml((rec.instrument || 'guitar').toUpperCase())}</span>
+          </div>
+          <div class="score-rec-right">
+            <strong>${rec.score.toLocaleString()}</strong>
+            <span>${rec.fc ? 'FC • ' : ''}${rec.stars}* • ${rec.pct}%</span>
+          </div>
+        </div>`)
+        .join('');
+    }
+    document.getElementById('modal-scores').classList.remove('hidden');
+  }
+
+  function wireLobbyAudioFeedback() {
+    const hoverSel = '.gh-slab, .amp-btn, .amp-switch-btn, .lib-tab, .preset-chip, .song-row, .gh-stamp-btn, .gh-small-btn, .bind-slot-btn';
+    let lastHoveredEl = null;
+
+    document.addEventListener('mouseover', (e) => {
+      const target = e.target.closest(hoverSel);
+      if (target && target !== lastHoveredEl) {
+        lastHoveredEl = target;
+        window.AudioEngine.playUiHover();
+      } else if (!target) {
+        lastHoveredEl = null;
+      }
+    });
+
+    document.addEventListener('click', (e) => {
+      const btn = e.target.closest('button, .song-row, .brand-logo, .toggle-tag');
+      if (!btn) return;
+      if (btn.id === 'btn-play-song') {
+        window.AudioEngine.playUiLaunch();
+      } else if (btn.classList.contains('modal-close-btn') || btn.id === 'btn-home-logo' || btn.id === 'btn-pause-quit') {
+        window.AudioEngine.playUiBack();
+      } else {
+        window.AudioEngine.playUiSelect();
+      }
+    });
+  }
+
   function openSettingsModal() {
     syncSettingsDOM();
     document.getElementById('modal-settings').classList.remove('hidden');
@@ -626,6 +697,13 @@
     document.getElementById('btn-home-logo').addEventListener('click', () => showScreen('screen-home'));
     document.getElementById('btn-control-mode-pill').addEventListener('click', () => {
       window.Controls.setGamepadMode(!window.Controls.isGamepadMode());
+    });
+    document.getElementById('btn-open-scores').addEventListener('click', openScoresModal);
+    document.getElementById('btn-close-scores').addEventListener('click', () => {
+      document.getElementById('modal-scores').classList.add('hidden');
+    });
+    document.getElementById('btn-done-scores').addEventListener('click', () => {
+      document.getElementById('modal-scores').classList.add('hidden');
     });
     document.getElementById('btn-open-controls').addEventListener('click', openControlsModal);
     document.getElementById('btn-open-settings').addEventListener('click', openSettingsModal);
@@ -727,6 +805,10 @@
     document.getElementById('btn-hud-pause').addEventListener('click', () => window.Gameplay.pause());
     document.getElementById('btn-pause-resume').addEventListener('click', () => window.Gameplay.resume());
     document.getElementById('btn-pause-restart').addEventListener('click', () => window.Gameplay.restart());
+    document.getElementById('btn-pause-jump').addEventListener('click', () => {
+      const sec = Number(document.getElementById('pause-section-select').value || -2);
+      window.Gameplay.jumpToPracticeSection(sec);
+    });
     document.getElementById('btn-pause-controls').addEventListener('click', openControlsModal);
     document.getElementById('btn-pause-settings').addEventListener('click', openSettingsModal);
     document.getElementById('btn-pause-quit').addEventListener('click', () => {
@@ -796,6 +878,21 @@
     document.getElementById('opt-sfx-vol').addEventListener('input', (e) => {
       settings.sfxVol = Number(e.target.value);
       syncSettingsDOM();
+      saveSettings();
+      window.AudioEngine.playMissClack();
+    });
+    document.getElementById('opt-sp-vol').addEventListener('input', (e) => {
+      settings.spVol = Number(e.target.value);
+      syncSettingsDOM();
+      saveSettings();
+    });
+    document.getElementById('opt-ui-vol').addEventListener('input', (e) => {
+      settings.uiVol = Number(e.target.value);
+      syncSettingsDOM();
+      saveSettings();
+    });
+    document.getElementById('opt-neck-theme').addEventListener('change', (e) => {
+      settings.neckTheme = e.target.value;
       saveSettings();
     });
     document.getElementById('opt-highway-speed').addEventListener('input', (e) => {
@@ -889,6 +986,7 @@
     });
     syncSettingsDOM();
     wireEvents();
+    wireLobbyAudioFeedback();
   }
 
   if (document.readyState === 'loading') {
