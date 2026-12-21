@@ -6135,6 +6135,12 @@ ${easyLines.join('\n')}
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
 
+  function horizonFade(u) {
+    if (u <= 0.80) return 1.0;
+    if (u >= 0.98) return 0.0;
+    return (0.98 - u) / 0.18;
+  }
+
   function projectDepth(u, geom) {
     const scale = 1 / (1 + PERSP_K * u);
     const tPersp = (1 - scale) / (1 - S_HORIZON);
@@ -6573,12 +6579,12 @@ ${easyLines.join('\n')}
     // 2. Brushed Steel Fretwires
     drawBeatLines(geom, beatLines, songTime, visibleSec, spActive);
 
-    // 3. Collect visible notes
+    // 3. Collect visible notes (stop at u = 0.98 so gems never pop in above the fretboard!)
     const visibleNotes = [];
     for (let i = firstDrawIdx; i < notes.length; i++) {
       const n = notes[i];
       const uHead = (n.time - songTime) / visibleSec;
-      if (uHead > 1.03) break;
+      if (uHead >= 0.98) break;
       const uTail = (n.endTime - songTime) / visibleSec;
       if (uTail < -0.16 && uHead < -0.16) continue;
       visibleNotes.push({ note: n, uHead, uTail });
@@ -6602,10 +6608,7 @@ ${easyLines.join('\n')}
       drawExtrudedGem(geom, note, uHead, spActive, currentLefty);
     }
 
-    // 7. Horizon Fog Veil
-    drawHorizonVeil(geom);
-
-    // 8. Hit Flames, High-Voltage Forked Lightning Bolts, Sparks & Popups
+    // 7. Hit Flames, High-Voltage Forked Lightning Bolts, Sparks & Popups
     updateAndDrawEffects(dt);
   }
 
@@ -6626,12 +6629,14 @@ ${easyLines.join('\n')}
 
     const boardGrad = ctx.createLinearGradient(0, pTop.y, 0, pBot.y);
     if (spActive) {
-      boardGrad.addColorStop(0, 'rgba(6, 22, 32, 0.94)');
-      boardGrad.addColorStop(0.5, 'rgba(10, 34, 50, 0.97)');
+      boardGrad.addColorStop(0, 'rgba(6, 22, 32, 0)');
+      boardGrad.addColorStop(0.14, 'rgba(8, 28, 42, 0.94)');
+      boardGrad.addColorStop(0.55, 'rgba(10, 34, 50, 0.97)');
       boardGrad.addColorStop(1, 'rgba(5, 16, 26, 0.99)');
     } else {
-      boardGrad.addColorStop(0, '#1a110c');
-      boardGrad.addColorStop(0.45, '#241610');
+      boardGrad.addColorStop(0, 'rgba(26, 17, 12, 0)');
+      boardGrad.addColorStop(0.14, 'rgba(30, 19, 13, 0.95)');
+      boardGrad.addColorStop(0.5, '#241610');
       boardGrad.addColorStop(1, '#120b08');
     }
     ctx.fillStyle = boardGrad;
@@ -6642,28 +6647,34 @@ ${easyLines.join('\n')}
     ctx.clip();
 
     const sideVignette = ctx.createLinearGradient(geom.centerX - pBot.halfW, 0, geom.centerX + pBot.halfW, 0);
-    sideVignette.addColorStop(0, 'rgba(0,0,0,0.45)');
+    sideVignette.addColorStop(0, 'rgba(0,0,0,0.38)');
     sideVignette.addColorStop(0.14, 'rgba(0,0,0,0)');
     sideVignette.addColorStop(0.86, 'rgba(0,0,0,0)');
-    sideVignette.addColorStop(1, 'rgba(0,0,0,0.45)');
+    sideVignette.addColorStop(1, 'rgba(0,0,0,0.38)');
     ctx.fillStyle = sideVignette;
-    ctx.fillRect(geom.centerX - pBot.halfW, pTop.y, pBot.halfW * 2, pBot.y - pTop.y);
+    ctx.fillRect(geom.centerX - pBot.halfW, pTop.y + (pBot.y - pTop.y) * 0.12, pBot.halfW * 2, (pBot.y - pTop.y) * 0.88);
 
     // Rosewood fret spaces & mother-of-pearl inlays
     const bandStep = 0.16;
     const rawIdxBase = Math.floor((scrollOffset || songTime) / (visibleSec * bandStep));
     const phase = (((scrollOffset || songTime) / visibleSec) % bandStep + bandStep) % bandStep;
     let stepCounter = 0;
-    for (let u = 1.0 - phase; u > -0.14; u -= bandStep) {
+    for (let u = 0.96 - phase; u > -0.14; u -= bandStep) {
+      const hFade = horizonFade(u);
+      if (hFade <= 0.01) { stepCounter++; continue; }
       const p1 = projectDepth(u, geom);
       const p2 = projectDepth(u - bandStep * 0.5, geom);
-      ctx.fillStyle = spActive ? 'rgba(56, 232, 255, 0.035)' : 'rgba(210, 150, 85, 0.022)';
+      ctx.fillStyle = spActive
+        ? `rgba(56, 232, 255, ${0.035 * hFade})`
+        : `rgba(210, 150, 85, ${0.022 * hFade})`;
       ctx.fillRect(geom.centerX - p2.halfW, p1.y, p2.halfW * 2, p2.y - p1.y);
 
       const fretNum = Math.abs(rawIdxBase - stepCounter);
       const midY = (p1.y + p2.y) * 0.5;
       const midScale = (p1.scale + p2.scale) * 0.5;
-      ctx.fillStyle = spActive ? 'rgba(170, 245, 255, 0.18)' : 'rgba(232, 218, 190, 0.14)';
+      ctx.fillStyle = spActive
+        ? `rgba(170, 245, 255, ${0.18 * hFade})`
+        : `rgba(232, 218, 190, ${0.14 * hFade})`;
       if (fretNum % 4 === 0) {
         ctx.beginPath();
         ctx.ellipse(geom.centerX - p1.halfW * 0.39, midY, 10 * midScale, 4.2 * midScale, 0, 0, Math.PI * 2);
@@ -6679,10 +6690,14 @@ ${easyLines.join('\n')}
 
     for (let div = 1; div <= 4; div++) {
       const norm = -0.975 + div * 0.39;
+      const divGrad = ctx.createLinearGradient(0, pTop.y, 0, pBot.y);
+      divGrad.addColorStop(0, 'rgba(255, 235, 200, 0)');
+      divGrad.addColorStop(0.16, 'rgba(255, 235, 200, 0.07)');
+      divGrad.addColorStop(1, 'rgba(255, 235, 200, 0.07)');
       ctx.beginPath();
       ctx.moveTo(geom.centerX + norm * pTop.halfW, pTop.y);
       ctx.lineTo(geom.centerX + norm * pBot.halfW, pBot.y);
-      ctx.strokeStyle = 'rgba(255, 235, 200, 0.07)';
+      ctx.strokeStyle = divGrad;
       ctx.lineWidth = 1;
       ctx.stroke();
     }
@@ -6690,10 +6705,16 @@ ${easyLines.join('\n')}
     for (let lane = 0; lane < 5; lane++) {
       const topX = laneCenterX(lane, pTop.y, pTop.halfW, geom.centerX, false);
       const botX = laneCenterX(lane, pBot.y, pBot.halfW, geom.centerX, false);
+      const strGrad = ctx.createLinearGradient(0, pTop.y, 0, pBot.y);
+      const strCol = spActive ? '130, 240, 255' : '215, 200, 180';
+      const strAlpha = spActive ? 0.20 : 0.13;
+      strGrad.addColorStop(0, `rgba(${strCol}, 0)`);
+      strGrad.addColorStop(0.16, `rgba(${strCol}, ${strAlpha})`);
+      strGrad.addColorStop(1, `rgba(${strCol}, ${strAlpha})`);
       ctx.beginPath();
       ctx.moveTo(topX, pTop.y);
       ctx.lineTo(botX, pBot.y);
-      ctx.strokeStyle = spActive ? 'rgba(130, 240, 255, 0.20)' : 'rgba(215, 200, 180, 0.13)';
+      ctx.strokeStyle = strGrad;
       const gaugeIdx = currentLefty ? (4 - lane) : lane;
       ctx.lineWidth = 2.1 - gaugeIdx * 0.25;
       ctx.stroke();
@@ -6701,8 +6722,12 @@ ${easyLines.join('\n')}
 
     ctx.restore();
 
-    // Neck Side Binding Rails
-    ctx.strokeStyle = '#050404';
+    // Neck Side Binding Rails (smoothly fading in from 0 alpha at the top horizon!)
+    const railBackGrad = ctx.createLinearGradient(0, pTop.y, 0, pBot.y);
+    railBackGrad.addColorStop(0, 'rgba(5, 4, 4, 0)');
+    railBackGrad.addColorStop(0.16, 'rgba(5, 4, 4, 1)');
+    railBackGrad.addColorStop(1, 'rgba(5, 4, 4, 1)');
+    ctx.strokeStyle = railBackGrad;
     ctx.lineWidth = 8;
     ctx.beginPath();
     ctx.moveTo(geom.centerX - pTop.halfW, pTop.y);
@@ -6711,8 +6736,12 @@ ${easyLines.join('\n')}
     ctx.lineTo(geom.centerX + pBot.halfW, pBot.y);
     ctx.stroke();
 
-    const railColor = spActive ? SP_CYAN : (soloActive ? '#f2c96b' : '#c99b42');
-    ctx.strokeStyle = railColor;
+    const railHex = spActive ? '56, 232, 255' : (soloActive ? '242, 201, 107' : '201, 155, 66');
+    const railFgGrad = ctx.createLinearGradient(0, pTop.y, 0, pBot.y);
+    railFgGrad.addColorStop(0, `rgba(${railHex}, 0)`);
+    railFgGrad.addColorStop(0.16, `rgba(${railHex}, 1)`);
+    railFgGrad.addColorStop(1, `rgba(${railHex}, 1)`);
+    ctx.strokeStyle = railFgGrad;
     ctx.lineWidth = spActive ? 4.2 : 3.6;
     ctx.beginPath();
     ctx.moveTo(geom.centerX - pTop.halfW, pTop.y);
@@ -6744,25 +6773,6 @@ ${easyLines.join('\n')}
     ctx.restore();
   }
 
-  function drawHorizonVeil(geom) {
-    const pTop = projectDepth(1.0, geom);
-    const pMid = projectDepth(0.76, geom);
-    ctx.save();
-    ctx.beginPath();
-    ctx.moveTo(geom.centerX - pTop.halfW - 4, pTop.y - 2);
-    ctx.lineTo(geom.centerX + pTop.halfW + 4, pTop.y - 2);
-    ctx.lineTo(geom.centerX + pMid.halfW + 4, pMid.y);
-    ctx.lineTo(geom.centerX - pMid.halfW - 4, pMid.y);
-    ctx.closePath();
-    ctx.clip();
-    const grad = ctx.createLinearGradient(0, pTop.y, 0, pMid.y);
-    grad.addColorStop(0, 'rgba(18, 12, 10, 0.85)');
-    grad.addColorStop(1, 'rgba(18, 12, 10, 0)');
-    ctx.fillStyle = grad;
-    ctx.fillRect(geom.centerX - pMid.halfW - 6, pTop.y - 2, (pMid.halfW + 6) * 2, pMid.y - pTop.y + 4);
-    ctx.restore();
-  }
-
   function drawBeatLines(geom, beatLines, songTime, visibleSec, spActive) {
     if (!beatLines || !beatLines.length) return;
     const minTime = songTime - visibleSec * 0.14;
@@ -6780,12 +6790,14 @@ ${easyLines.join('\n')}
       const bl = beatLines[i];
       if (bl.time > maxTime) break;
       const u = (bl.time - songTime) / visibleSec;
+      const hFade = horizonFade(u);
+      if (hFade <= 0.01) continue;
       const p = projectDepth(u, geom);
 
       ctx.beginPath();
       ctx.moveTo(geom.centerX - p.halfW + 3, p.y + 1.2 * p.scale);
       ctx.lineTo(geom.centerX + p.halfW - 3, p.y + 1.2 * p.scale);
-      ctx.strokeStyle = 'rgba(0, 0, 0, 0.65)';
+      ctx.strokeStyle = `rgba(0, 0, 0, ${0.65 * hFade})`;
       ctx.lineWidth = Math.max(1, (bl.isMeasure ? 3.4 : 1.8) * p.scale);
       ctx.stroke();
 
@@ -6793,10 +6805,12 @@ ${easyLines.join('\n')}
       ctx.moveTo(geom.centerX - p.halfW + 3, p.y);
       ctx.lineTo(geom.centerX + p.halfW - 3, p.y);
       if (bl.isMeasure) {
-        ctx.strokeStyle = spActive ? 'rgba(150, 245, 255, 0.55)' : 'rgba(222, 204, 172, 0.44)';
+        ctx.strokeStyle = spActive
+          ? `rgba(150, 245, 255, ${0.55 * hFade})`
+          : `rgba(222, 204, 172, ${0.44 * hFade})`;
         ctx.lineWidth = Math.max(1.3, 3.0 * p.scale);
       } else {
-        ctx.strokeStyle = 'rgba(195, 180, 155, 0.17)';
+        ctx.strokeStyle = `rgba(195, 180, 155, ${0.17 * hFade})`;
         ctx.lineWidth = Math.max(0.9, 1.5 * p.scale);
       }
       ctx.stroke();
@@ -6805,7 +6819,7 @@ ${easyLines.join('\n')}
 
   function drawSustainTail(geom, note, uHead, uTail, songTime, whammy, spActive, leftyFlip) {
     const uStart = note.hit ? Math.max(0, uHead) : Math.max(-0.14, uHead);
-    const uEnd = Math.min(1.0, uTail);
+    const uEnd = Math.min(0.96, uTail);
     if (uEnd <= uStart + 0.004) return;
 
     const isHeldActive = Boolean(note.sustainActive && !note.sustainDropped);
@@ -7056,9 +7070,11 @@ ${easyLines.join('\n')}
   }
 
   function drawExtrudedGem(geom, note, u, spActive, leftyFlip) {
+    const hFade = horizonFade(u);
+    if (hFade <= 0.01) return;
     const p = projectDepth(u, geom);
     ctx.save();
-    if (note.missed) ctx.globalAlpha = 0.36;
+    ctx.globalAlpha = (note.missed ? 0.36 : 1.0) * hFade;
 
     // 1. Open Note Bar (with live electric filament across Star Power Open Notes!)
     if (note.isOpen) {
