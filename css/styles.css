@@ -2274,9 +2274,194 @@ body.sp-active .hud-lyrics .lyr-active {
 }
 .setting-head strong { color: var(--brass-bright); }
 .setting-desc { font-size: 11px; color: var(--paper-aged); letter-spacing: 0.6px; }
-.calib-wizard-row { display: flex; align-items: center; gap: 10px; margin-top: 4px; }
+.calib-wizard-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 6px; }
 .calib-status { font-size: 12px; color: var(--brass-bright); font-weight: 700; }
 .setting-toggles-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+
+/* Live Visual + Audio Falling-Beat Calibrator Strip */
+.calib-visual-track {
+  position: relative;
+  height: 26px;
+  background: #090707;
+  border: 2px solid #3c3027;
+  margin-top: 8px;
+  overflow: hidden;
+}
+.calib-target-zone {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 18%;
+  width: 18px;
+  margin-right: -9px;
+  border-left: 2px solid var(--fret-green);
+  border-right: 2px solid var(--fret-green);
+  background: rgba(38, 230, 57, 0.16);
+}
+.calib-target-zone.flash {
+  background: rgba(56, 232, 255, 0.65);
+  box-shadow: 0 0 14px var(--sp-electric);
+}
+.calib-visual-gem {
+  position: absolute;
+  top: 4px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--brass-bright);
+  border: 2px solid #fff;
+  box-shadow: 0 0 10px var(--brass-gold);
+  left: -20px;
+  pointer-events: none;
+}
+.calib-track-hint {
+  position: absolute;
+  left: 8px;
+  top: 4px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.8px;
+  color: var(--paper-aged);
+  pointer-events: none;
+}
+
+/* Gem Type Legend on Guitar Rig */
+.gem-guide-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  background: #0a0808;
+  border: 1px solid #382c24;
+  padding: 5px 8px;
+  font-size: 10px;
+  color: var(--paper-aged);
+  letter-spacing: 0.5px;
+}
+.gem-guide-items {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.gg-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-weight: 700;
+  color: var(--paper-bone);
+}
+.gg-dot {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  display: inline-block;
+}
+.gg-dot.strum {
+  background: #e82525;
+  border: 2px solid #0e0c0c;
+  box-shadow: inset 0 0 0 2px #fff;
+}
+.gg-dot.hopo {
+  background: #ffffff;
+  border: 2px solid #e82525;
+  box-shadow: 0 0 5px #fff;
+}
+.gg-dot.tap {
+  background: rgba(232, 37, 37, 0.45);
+  border: 2px solid #d8fbff;
+}
+
+/* Pause Auto-Sync Visual Alignment Box */
+.pause-autosync-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-top: 7px;
+  padding-top: 7px;
+  border-top: 1px dashed #3a2e25;
+  font-size: 11px;
+  color: var(--paper-aged);
+}
+
+/* Zero-Download Spotify Playlist Matcher Panel */
+.spotify-panel {
+  background: rgba(11, 13, 12, 0.92);
+  border: 2px solid #2e4a36;
+  padding: 10px 12px;
+  margin-bottom: 10px;
+  box-shadow: 4px 4px 0 #000;
+}
+.spotify-bar-row {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+}
+.spotify-bar-row input[type="text"] {
+  flex: 1;
+  background: #070908;
+  border: 2px solid #35543e;
+  color: var(--paper-bone);
+  font-family: var(--font-poster);
+  font-size: 13px;
+  padding: 7px 10px;
+  letter-spacing: 0.5px;
+}
+.spotify-bar-row input[type="text"]:focus {
+  outline: none;
+  border-color: #2be866;
+}
+.spotify-sub-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  margin-top: 7px;
+}
+.spotify-paste-drawer {
+  margin-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.spotify-paste-drawer textarea {
+  width: 100%;
+  min-height: 74px;
+  max-height: 140px;
+  resize: vertical;
+  background: #070808;
+  border: 1.5px solid #3a4a3f;
+  color: var(--paper-bone);
+  font-family: var(--font-tape);
+  font-size: 11.5px;
+  padding: 7px 9px;
+  user-select: text;
+}
+.spotify-prog-wrap {
+  margin-top: 8px;
+}
+.spotify-prog-meta {
+  display: flex;
+  justify-content: space-between;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.8px;
+  color: #46f07a;
+  margin-bottom: 3px;
+}
+.spotify-prog-track {
+  height: 6px;
+  background: #090b0a;
+  border: 1px solid #253d2c;
+}
+.spotify-prog-fill {
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, #1db954, #5aff8c);
+  transition: width 0.15s ease;
+}
 
 .modal-footer {
   display: flex;

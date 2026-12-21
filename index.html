@@ -224,6 +224,7 @@
       <div class="library-left">
         <div class="library-tabs">
           <button id="tab-online" class="lib-tab active">ENCORE VAULT (<span id="online-count-badge">89,000+</span>)</button>
+          <button id="tab-spotify" class="lib-tab">SPOTIFY PLAYLIST</button>
           <button id="tab-builtin" class="lib-tab">HOUSE SETLIST (3)</button>
           <button id="tab-local" class="lib-tab">LOAD LOCAL FILE</button>
         </div>
@@ -281,6 +282,48 @@
             <button type="button" class="preset-chip" data-query="Muse" data-field="artist_exact">MUSE</button>
             <button type="button" class="preset-chip" data-query="Black Sabbath" data-field="artist_exact">SABBATH</button>
             <button type="button" class="preset-chip" data-query="Buckethead" data-field="artist_exact">BUCKETHEAD</button>
+          </div>
+        </div>
+
+        <!-- Zero-Download Spotify Playlist -> Guitar Setlist Matcher -->
+        <div id="panel-spotify" class="spotify-panel hidden">
+          <form id="spotify-form" class="spotify-bar-row">
+            <input
+              type="text"
+              id="spotify-url-input"
+              placeholder="PASTE PUBLIC SPOTIFY PLAYLIST / ALBUM LINK (OPEN.SPOTIFY.COM/PLAYLIST/...)..."
+              autocomplete="off"
+            />
+            <button type="submit" id="btn-spotify-build" class="gh-stamp-btn">BUILD SETLIST</button>
+            <button type="button" id="btn-spotify-stop" class="gh-small-btn danger hidden">STOP</button>
+          </form>
+
+          <div class="spotify-sub-row">
+            <div class="quick-chips-row" style="margin:0;">
+              <span class="chip-label">TRY PLAYLIST:</span>
+              <button type="button" class="preset-chip spotify-preset-chip" data-sp-url="https://open.spotify.com/playlist/37i9dQZF1DWXRqgorJj26U">ROCK CLASSICS</button>
+              <button type="button" class="preset-chip spotify-preset-chip" data-sp-url="https://open.spotify.com/playlist/37i9dQZF1DX3oM43CtKnRV">00S ROCK ANTHEMS</button>
+              <button type="button" class="preset-chip spotify-preset-chip" data-sp-url="https://open.spotify.com/playlist/37i9dQZF1DXcF6B6QPhFDv">MODERN ROCK</button>
+            </div>
+            <button type="button" id="btn-spotify-paste-toggle" class="gh-small-btn">+ PASTE 500+ SONG LIST</button>
+          </div>
+
+          <div id="spotify-paste-wrap" class="spotify-paste-drawer hidden">
+            <textarea id="spotify-paste-area" placeholder="FOR HUGE 500+ SONG OR PRIVATE PLAYLISTS: SELECT TRACKS IN SPOTIFY (CTRL+A, CTRL+C) AND PASTE HERE, OR PASTE 'ARTIST - SONG' LINES..."></textarea>
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+              <span style="font-size:10.5px; color:var(--paper-aged);">ZERO MB DOWNLOADED — SONGS STREAM ONLY WHEN YOU PRESS HIT THE STAGE.</span>
+              <button type="button" id="btn-spotify-paste-run" class="gh-stamp-btn">MATCH PASTED TRACKS</button>
+            </div>
+          </div>
+
+          <div id="spotify-progress-bar" class="spotify-prog-wrap hidden">
+            <div class="spotify-prog-meta">
+              <span id="spotify-progress-text">SCANNING PLAYLIST METADATA...</span>
+              <span>ZERO-DOWNLOAD STREAM</span>
+            </div>
+            <div class="spotify-prog-track">
+              <div id="spotify-progress-fill" class="spotify-prog-fill"></div>
+            </div>
           </div>
         </div>
 
@@ -386,6 +429,13 @@
                 <input type="checkbox" id="chk-lefty-flip" />
                 <span>LEFTY</span>
               </label>
+            </div>
+            <div class="gem-guide-strip" title="Up-Strum and Down-Strum are 100% identical. HOPO and Tap gems don't even require strumming (or you can strum them normally)!">
+              <div class="gem-guide-items">
+                <span class="gg-item"><i class="gg-dot strum"></i>STRUM (UP=DOWN)</span>
+                <span class="gg-item"><i class="gg-dot hopo"></i>HOPO (TAP IN COMBO)</span>
+                <span class="gg-item"><i class="gg-dot tap"></i>TAP (NO STRUM / FREE)</span>
+              </div>
             </div>
           </div>
 
@@ -523,6 +573,10 @@
           <div class="pause-sec-row">
             <select id="pause-section-select" class="gh-select full"></select>
             <button id="btn-pause-jump" class="gh-stamp-btn">GO</button>
+          </div>
+          <div class="pause-autosync-row">
+            <span id="lbl-pause-timing-stat">VISUAL SYNC: 0 MS</span>
+            <button type="button" id="btn-pause-autosync" class="gh-small-btn">AUTO-ALIGN VISUALS</button>
           </div>
         </div>
         <div class="overlay-menu">
@@ -692,10 +746,16 @@
             <label for="opt-audio-offset">AUDIO / VIDEO LAG OFFSET</label>
             <strong id="val-audio-offset">0 ms</strong>
           </div>
-          <p class="setting-desc">RAISE (+) FOR WIRELESS HEADPHONE DELAY. NUDGE LIVE IN-SONG WITH [ AND ].</p>
+          <p class="setting-desc">SHIFTS NOTE HIGHWAY VISUALS TO MATCH YOUR SPEAKERS. NUDGE LIVE WITH [ AND ].</p>
           <input type="range" id="opt-audio-offset" min="-250" max="250" step="5" value="0" />
+          <div id="calib-visual-track" class="calib-visual-track">
+            <span class="calib-track-hint">VISUAL BEAT ALIGNMENT PREVIEW</span>
+            <div id="calib-target-zone" class="calib-target-zone"></div>
+            <div id="calib-visual-gem" class="calib-visual-gem"></div>
+          </div>
           <div class="calib-wizard-row">
-            <button type="button" id="btn-calib-tap" class="gh-small-btn">RUN 8-BEAT CLICK CALIBRATOR</button>
+            <button type="button" id="btn-calib-tap" class="gh-small-btn">RUN 8-BEAT VISUAL + AUDIO CALIBRATOR</button>
+            <button type="button" id="btn-calib-reset" class="gh-small-btn">RESET 0 MS (AUTO)</button>
             <span id="calib-status-text" class="calib-status"></span>
           </div>
         </div>

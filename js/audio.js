@@ -17,6 +17,7 @@
   let playerStemGain = null;
   let vocalGuideGain = null;
   let backingStemGain = null;
+  let backingVocalEq = null;
 
   let whiteNoiseBuf = null;
   let pinkNoiseBuf = null;
@@ -67,7 +68,16 @@
 
       backingStemGain = ctx.createGain();
       backingStemGain.gain.value = 1.0;
-      backingStemGain.connect(masterGain);
+
+      // Subtle vocal-presence peaking EQ (1.85 kHz) for single-track master songs without isolated vocals.ogg
+      backingVocalEq = ctx.createBiquadFilter();
+      backingVocalEq.type = 'peaking';
+      backingVocalEq.frequency.value = 1850;
+      backingVocalEq.Q.value = 1.05;
+      backingVocalEq.gain.value = 0;
+
+      backingStemGain.connect(backingVocalEq);
+      backingVocalEq.connect(masterGain);
 
       missSfxGain = ctx.createGain();
       missSfxGain.gain.value = missSfxVolume;
@@ -349,6 +359,14 @@
     playerStemGain.gain.setValueAtTime(1.0, ctx.currentTime);
     vocalGuideGain.gain.setValueAtTime(isVocalsMode && hasVocalStem ? vocalGuideVolume : 1.0, ctx.currentTime);
     backingStemGain.gain.setValueAtTime(1.0, ctx.currentTime);
+    if (backingVocalEq) {
+      let eqDb = 0;
+      if (isVocalsMode && !hasVocalStem) {
+        if (vocalGuideVolume <= 0.08) eqDb = -4.5;
+        else if (vocalGuideVolume > 1.05) eqDb = Math.min(5.0, (vocalGuideVolume - 1.0) * 8.5);
+      }
+      backingVocalEq.gain.setValueAtTime(eqDb, ctx.currentTime);
+    }
 
     const now = ctx.currentTime;
     songStartCtxTime = now - (fromSongTime / playbackRate);
@@ -446,11 +464,19 @@
     pausedAtSongTime = -PRE_ROLL_SEC;
   }
 
+  function getHardwareLatencySec() {
+    if (!ctx) return 0.024;
+    return (ctx.baseLatency || 0) + (ctx.outputLatency !== undefined ? ctx.outputLatency : 0.024);
+  }
+
+  function getHardwareLatencyMs() {
+    return Math.round(getHardwareLatencySec() * 1000);
+  }
+
   function getSongTime() {
     if (isPaused) return pausedAtSongTime;
     if (!isPlaying || !ctx) return -PRE_ROLL_SEC;
-    const hwLatency = (ctx.baseLatency || 0) + (ctx.outputLatency !== undefined ? ctx.outputLatency : 0.024);
-    return (ctx.currentTime - hwLatency - songStartCtxTime) * playbackRate;
+    return (ctx.currentTime - getHardwareLatencySec() - songStartCtxTime) * playbackRate;
   }
 
   function setPlayerTrackMuted(muted) {
@@ -895,19 +921,19 @@
     g.connect(missSfxGain);
   }
 
-  function playCalibrationTick(isAccent = false) {
+  function playCalibrationTick(isAccent = false, whenCtxTime = null) {
     ensureContext();
-    const now = ctx.currentTime;
+    const t0 = typeof whenCtxTime === 'number' ? Math.max(ctx.currentTime, whenCtxTime) : ctx.currentTime;
     const osc = ctx.createOscillator();
     const g = ctx.createGain();
     osc.type = 'sine';
-    osc.frequency.setValueAtTime(isAccent ? 1200 : 820, now);
-    g.gain.setValueAtTime(0.4, now);
-    g.gain.exponentialRampToValueAtTime(0.001, now + 0.055);
+    osc.frequency.setValueAtTime(isAccent ? 1200 : 820, t0);
+    g.gain.setValueAtTime(0.4, t0);
+    g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.055);
     osc.connect(g);
     g.connect(ctx.destination);
-    osc.start(now);
-    osc.stop(now + 0.06);
+    osc.start(t0);
+    osc.stop(t0 + 0.06);
   }
 
   /* ==================== 3 BUILT-IN OFFLINE SYNTH-ROCK TRACKS ==================== */
@@ -1260,9 +1286,16 @@ ${easyLines.join('\n')}
   }
 
   function setVocalGuideVolume(val01) {
-    vocalGuideVolume = Math.max(0, Math.min(1, val01));
-    if (vocalGuideGain && ctx && activeInstrument === 'vocals' && hasDedicatedPlayerStem) {
+    vocalGuideVolume = Math.max(0, Math.min(1.6, val01));
+    if (!ctx) return;
+    if (vocalGuideGain && activeInstrument === 'vocals' && hasDedicatedPlayerStem) {
       vocalGuideGain.gain.setTargetAtTime(vocalGuideVolume, ctx.currentTime, 0.02);
+      if (backingVocalEq) backingVocalEq.gain.setTargetAtTime(0, ctx.currentTime, 0.03);
+    } else if (backingVocalEq && activeInstrument === 'vocals') {
+      let eqDb = 0;
+      if (vocalGuideVolume <= 0.08) eqDb = -4.5;
+      else if (vocalGuideVolume > 1.05) eqDb = Math.min(5.0, (vocalGuideVolume - 1.0) * 8.5);
+      backingVocalEq.gain.setTargetAtTime(eqDb, ctx.currentTime, 0.03);
     }
   }
 
@@ -1279,6 +1312,7 @@ ${easyLines.join('\n')}
     resumePlayback,
     stopPlayback,
     getSongTime,
+    getHardwareLatencyMs,
     getDuration: () => songDurationSec,
     hasAllAudioEnded,
     unmuteForOutro,

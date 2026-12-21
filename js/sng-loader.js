@@ -915,11 +915,366 @@
     return pkg;
   }
 
+  /* ==================== ZERO-DOWNLOAD SPOTIFY PLAYLIST -> ENCORE SETLIST MATCHER ==================== */
+
+  function cleanSpotifyTrackTitle(raw) {
+    return String(raw || '')
+      .replace(/\u00a0/g, ' ')
+      .replace(/\s*[-–—]\s*(?:\d{4}\s*)?(?:remaster(?:ed)?|radio edit|single version|album version|mono|stereo|deluxe|bonus track|explicit|clean|live\b).*$/i, '')
+      .replace(/\s*\((?:feat\.?|ft\.?|with\s+|\d{4}\s*remaster|remastered|deluxe|bonus|audio|official|radio edit).*?\)/gi, '')
+      .replace(/\s*\[(?:feat\.?|ft\.?|\d{4}\s*remaster|remastered|deluxe|bonus).*?\]/gi, '')
+      .trim();
+  }
+
+  function cleanSpotifyArtist(raw) {
+    return String(raw || '')
+      .replace(/\u00a0/g, ' ')
+      .split(/,|&|\bfeat\.?\b|\bft\.?\b/i)[0]
+      .trim();
+  }
+
+  function mapRawEncoreItem(item) {
+    const cleanName = stripRichTags(item.name) || 'Untitled Track';
+    const cleanArtist = stripRichTags(item.artist) || 'Unknown Artist';
+    const cleanCharter = stripRichTags(item.charter) || 'Unknown Charter';
+    const cleanAlbum = stripRichTags(item.album) || '—';
+    return {
+      id: item.md5,
+      md5: item.md5,
+      source: 'online',
+      name: cleanName,
+      artist: cleanArtist,
+      album: cleanAlbum,
+      charter: cleanCharter,
+      year: stripRichTags(item.year) || '—',
+      genre: stripRichTags(item.genre) || 'Rock',
+      songLengthMs: item.song_length || item.notesData?.effectiveLength || 0,
+      lengthFormatted: formatDurationMs(item.song_length || item.notesData?.effectiveLength || 0),
+      albumArtUrl: item.albumArtMd5
+        ? `${ENCORE_FILES}/${item.albumArtMd5}.jpg`
+        : makeFallbackArt(cleanName, cleanArtist),
+      fallbackArtUrl: makeFallbackArt(cleanName, cleanArtist),
+      diffGuitar: item.diff_guitar,
+      diffBass: item.diff_bass,
+      diffRhythm: item.diff_rhythm,
+      diffKeys: item.diff_keys,
+      diffGuitarCoop: item.diff_guitar_coop,
+      delayMs: Number(item.delay || item.chart_offset * 1000 || 0),
+      hopoFrequency: Number(item.hopo_frequency || 0),
+      eighthNoteHopo: Boolean(item.eighthnote_hopo),
+      sustainCutoffThreshold: Number(item.sustain_cutoff_threshold ?? -1),
+      chordSnapThreshold: Number(item.chord_snap_threshold || 0),
+      notesData: item.notesData || null
+    };
+  }
+
+  async function fetchSpotifyEmbedHtml(kind, spotifyId) {
+    const embedUrl = `https://open.spotify.com/embed/${kind}/${spotifyId}`;
+    const relays = [
+      async () => {
+        const r = await fetch(`https://api.allorigins.win/get?url=${encodeURIComponent(embedUrl)}`);
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        const j = await r.json();
+        return j.contents || '';
+      },
+      async () => {
+        const r = await fetch(`https://api.allorigins.win/raw?url=${encodeURIComponent(embedUrl)}`);
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        return await r.text();
+      },
+      async () => {
+        const r = await fetch(`https://r.jina.ai/https://open.spotify.com/${kind}/${spotifyId}`);
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        return await r.text();
+      }
+    ];
+
+    let lastErr = null;
+    for (const fn of relays) {
+      try {
+        const txt = await fn();
+        if (txt && txt.length > 400) return txt;
+      } catch (err) {
+        lastErr = err;
+      }
+    }
+    throw lastErr || new Error('Could not reach public Spotify playlist relay.');
+  }
+
+  /**
+   * Extract [{ title, artist }] from a public Spotify Playlist/Album URL, Spotify Track URLs,
+   * or a pasted multi-line tracklist ("Artist - Song" or Spotify clipboard lines) — ZERO audio download!
+   */
+  async function extractSpotifyPlaylistTracks(rawInput, onStatus = () => {}) {
+    const input = String(rawInput || '').trim();
+    if (!input) throw new Error('Paste a Spotify playlist link or track list first.');
+
+    // 1. Check for Spotify Playlist or Album URL / URI (handles /intl-de/ and regional links!)
+    const plMatch =
+      input.match(/open\.spotify\.com\/(?:intl-[a-zA-Z-]+\/)?(playlist|album)\/([A-Za-z0-9]+)/i) ||
+      input.match(/spotify:(playlist|album):([A-Za-z0-9]+)/i);
+
+    if (plMatch && !input.includes('\n')) {
+      const kind = plMatch[1].toLowerCase();
+      const id = plMatch[2];
+      onStatus('READING SPOTIFY PLAYLIST TRACKLIST...');
+      const html = await fetchSpotifyEmbedHtml(kind, id);
+
+      const nextMatch = html.match(/<script id="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/i);
+      if (nextMatch) {
+        const data = JSON.parse(nextMatch[1]);
+        const entity = data?.props?.pageProps?.state?.data?.entity;
+        const list = entity?.trackList || [];
+        if (list.length > 0) {
+          const fallbackArtist = entity?.subtitle || '';
+          const tracks = list
+            .map((t) => ({
+              title: String(t.title || '').trim(),
+              artist: String(t.subtitle || fallbackArtist || '').replace(/\u00a0/g, ' ').trim()
+            }))
+            .filter((t) => t.title);
+          return {
+            playlistName: String(entity?.name || entity?.title || 'Spotify Playlist').trim(),
+            tracks
+          };
+        }
+      }
+
+      // Fallback: parse markdown track links if returned by text reader relay
+      const mdTracks = [];
+      const lines = html.split(/\r?\n/);
+      for (let i = 0; i < lines.length; i++) {
+        const m = lines[i].match(/\[([^\]]+)\]\(https:\/\/open\.spotify\.com\/track\/[A-Za-z0-9]+/);
+        if (m && m[1] && !m[1].startsWith('!')) {
+          const nextLine = (lines[i + 1] || '').replace(/\[([^\]]+)\]\([^)]+\)/g, '$1').trim();
+          mdTracks.push({ title: m[1].trim(), artist: nextLine.length < 65 ? nextLine : '' });
+        }
+      }
+      if (mdTracks.length > 0) {
+        return { playlistName: 'Spotify Setlist', tracks: mdTracks };
+      }
+
+      throw new Error('Playlist appears private or empty. Make sure the Spotify playlist is Public, or paste Artist - Song lines below.');
+    }
+
+    // 2. Check for pasted Spotify Track URLs (what Spotify Desktop copies when you press Ctrl+A, Ctrl+C on 500 songs!)
+    const trackUrls = Array.from(
+      input.matchAll(/open\.spotify\.com\/(?:intl-[a-zA-Z-]+\/)?track\/([A-Za-z0-9]+)/gi)
+    ).map((m) => m[1]);
+
+    if (trackUrls.length > 0) {
+      const uniqueIds = Array.from(new Set(trackUrls));
+      const resolved = [];
+      onStatus(`RESOLVING ${uniqueIds.length} SPOTIFY TRACK LINKS...`);
+      const BATCH = 8;
+      for (let i = 0; i < uniqueIds.length; i += BATCH) {
+        const slice = uniqueIds.slice(i, i + BATCH);
+        const res = await Promise.all(
+          slice.map(async (tid) => {
+            try {
+              const r = await fetch(`https://open.spotify.com/oembed?url=https://open.spotify.com/track/${tid}`);
+              if (!r.ok) return null;
+              const j = await r.json();
+              // Spotify oEmbed title is typically Song Title (or "Song - Artist")
+              const rawT = String(j.title || '').trim();
+              if (!rawT) return null;
+              return { title: rawT, artist: '' };
+            } catch (_) {
+              return null;
+            }
+          })
+        );
+        for (const item of res) {
+          if (item) resolved.push(item);
+        }
+        onStatus(`RESOLVED ${Math.min(uniqueIds.length, i + BATCH)} / ${uniqueIds.length} SPOTIFY TRACKS...`);
+      }
+      if (resolved.length > 0) {
+        return { playlistName: `Pasted Spotify Tracks (${resolved.length})`, tracks: resolved };
+      }
+    }
+
+    // 3. Parse pasted text list ("Artist - Song", "1. Song - Artist", TSV export, etc.)
+    const rawLines = input
+      .split(/\r?\n/)
+      .map((l) => l.replace(/^\s*\d+[\.\)]\s*/, '').trim())
+      .filter((l) => l.length >= 2 && !/^#|^https?:\/\//i.test(l));
+
+    const parsedTracks = [];
+    for (const line of rawLines) {
+      const tabParts = line.split('\t').map((s) => s.trim()).filter(Boolean);
+      if (tabParts.length >= 2) {
+        parsedTracks.push({ title: tabParts[0], artist: tabParts[1] });
+        continue;
+      }
+      const dashParts = line.split(/\s+[-–—]\s+/);
+      if (dashParts.length >= 2) {
+        // Common format: "Artist - Song Title"
+        parsedTracks.push({ artist: dashParts[0].trim(), title: dashParts.slice(1).join(' - ').trim() });
+      } else {
+        parsedTracks.push({ title: line, artist: '' });
+      }
+    }
+
+    if (!parsedTracks.length) {
+      throw new Error('Could not recognize any tracks. Paste a public Spotify playlist URL or "Artist - Song" lines.');
+    }
+
+    return {
+      playlistName: `Custom Playlist (${parsedTracks.length} Tracks)`,
+      tracks: parsedTracks
+    };
+  }
+
+  async function matchSingleSpotifyTrack(track, { vocalsOnly = false, instrument = 'guitar', signal } = {}) {
+    const cleanTitle = cleanSpotifyTrackTitle(track.title);
+    const cleanArtist = cleanSpotifyArtist(track.artist);
+    if (!cleanTitle) return null;
+
+    const pickBest = (items) => {
+      if (!Array.isArray(items) || !items.length) return null;
+      const tLow = cleanTitle.toLowerCase();
+      const aLow = cleanArtist.toLowerCase();
+
+      const valid = items.filter((it) => {
+        if (!it || !it.md5) return false;
+        if (vocalsOnly && !(it.notesData?.hasVocals || it.notesData?.hasLyrics)) return false;
+        const itName = stripRichTags(it.name).toLowerCase();
+        // Ensure title actually matches (avoid unrelated songs by same artist)
+        return itName === tLow || itName.includes(tLow) || tLow.includes(itName);
+      });
+
+      if (!valid.length) return null;
+
+      valid.sort((a, b) => {
+        const aName = stripRichTags(a.name).toLowerCase();
+        const bName = stripRichTags(b.name).toLowerCase();
+        const aArt = stripRichTags(a.artist).toLowerCase();
+        const bArt = stripRichTags(b.artist).toLowerCase();
+
+        let aScore = 0;
+        let bScore = 0;
+        if (aName === tLow) aScore += 5;
+        if (bName === tLow) bScore += 5;
+        if (aLow && (aArt === aLow || aArt.includes(aLow))) aScore += 4;
+        if (aLow && (bArt === aLow || bArt.includes(aLow))) bScore += 4;
+        if (vocalsOnly) {
+          if (a.notesData?.hasVocals) aScore += 4;
+          if (b.notesData?.hasVocals) bScore += 4;
+        } else {
+          if ((a.notesData?.noteCounts?.length || 0) >= 3) aScore += 2;
+          if ((b.notesData?.noteCounts?.length || 0) >= 3) bScore += 2;
+          if (a.notesData?.hasLyrics) aScore += 1;
+          if (b.notesData?.hasLyrics) bScore += 1;
+        }
+        return bScore - aScore;
+      });
+
+      return mapRawEncoreItem(valid[0]);
+    };
+
+    // Pass 1: Scoped advanced metadata lookup (tiny JSON only — zero audio downloaded!)
+    if (cleanArtist) {
+      try {
+        const advBody = {
+          name: { value: cleanTitle, exact: false, exclude: false },
+          artist: { value: cleanArtist, exact: false, exclude: false },
+          page: 1
+        };
+        if (vocalsOnly) advBody.hasVocals = true;
+        else if (instrument) advBody.instrument = instrument;
+
+        const r = await fetch(`${ENCORE_API}/search/advanced`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(advBody),
+          signal
+        });
+        if (r.ok) {
+          const j = await r.json();
+          const hit = pickBest(j.data);
+          if (hit) return hit;
+        }
+      } catch (e) {
+        if (signal?.aborted) throw e;
+      }
+    }
+
+    // Pass 2: Full-text fallback search (catches featured/collab artist variations or title-only track links)
+    try {
+      const q = cleanArtist ? `${cleanArtist} ${cleanTitle}` : cleanTitle;
+      const body = { search: q, page: 1 };
+      if (!vocalsOnly && instrument) body.instrument = instrument;
+
+      const r = await fetch(`${ENCORE_API}/search`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+        signal
+      });
+      if (r.ok) {
+        const j = await r.json();
+        const hit = pickBest(j.data);
+        if (hit) return hit;
+      }
+    } catch (e) {
+      if (signal?.aborted) throw e;
+    }
+
+    return null;
+  }
+
+  /**
+   * Match an array of Spotify tracks to playable Chorus Encore charts in lightweight JSON batches.
+   * ZERO audio or .sng bytes are downloaded until the player actually clicks Play on a song!
+   */
+  async function matchPlaylistToEncore(tracks, {
+    vocalsOnly = false,
+    instrument = 'guitar',
+    signal = null,
+    onBatchProgress = () => {}
+  } = {}) {
+    const matched = [];
+    const unmatched = [];
+    const seenMd5 = new Set();
+    const total = tracks.length;
+    const CONCURRENCY = 6;
+
+    for (let i = 0; i < total; i += CONCURRENCY) {
+      if (signal?.aborted) break;
+      const slice = tracks.slice(i, i + CONCURRENCY);
+      const batchResults = await Promise.all(
+        slice.map((tr) => matchSingleSpotifyTrack(tr, { vocalsOnly, instrument, signal }).catch(() => null))
+      );
+
+      batchResults.forEach((songMeta, idx) => {
+        const srcTrack = slice[idx];
+        if (songMeta && !seenMd5.has(songMeta.md5)) {
+          seenMd5.add(songMeta.md5);
+          matched.push(songMeta);
+        } else if (!songMeta) {
+          unmatched.push(srcTrack);
+        }
+      });
+
+      onBatchProgress({
+        matched: [...matched],
+        unmatched: [...unmatched],
+        scanned: Math.min(total, i + slice.length),
+        total
+      });
+    }
+
+    return { matched, unmatched, total };
+  }
+
   window.SngLoader = {
     searchOnlineSongs,
     loadOnlineSongPackage,
     fetchUltraStarOpenSongs,
     loadUltraStarGithubSong,
+    extractSpotifyPlaylistTracks,
+    matchPlaylistToEncore,
     loadLocalFiles,
     stripRichTags,
     formatDurationMs,

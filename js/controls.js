@@ -310,11 +310,21 @@
     }
 
     if (e.repeat) return;
+    const wasAlreadyHoldingAction = {};
+    for (const actId of matchedActions) {
+      wasAlreadyHoldingAction[actId] = Boolean(combinedActionDown[actId]);
+    }
     kbDownCodes.add(e.code);
 
     for (const actId of matchedActions) {
       const down = Boolean(isKeyboardHoldingAction(actId) || padActionDown[actId]);
-      updateActionState(actId, down);
+      // If two keys are bound to Strum (e.g. Enter + ArrowDown) and overlap during fast alternate tapping, always fire Strum!
+      if (down && wasAlreadyHoldingAction[actId] && (actId === 'strumDown' || actId === 'strumUp')) {
+        emit('strum', actId === 'strumUp' ? 'up' : 'down', heldFretsMask);
+        refreshLiveTesterDOM();
+      } else {
+        updateActionState(actId, down);
+      }
     }
   }
 

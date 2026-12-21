@@ -9,9 +9,11 @@
 
   const SETTINGS_KEY = 'webhero_settings_v3';
   const SCORES_KEY = 'webhero_scores_v1';
+  const SPOTIFY_CACHE_KEY = 'webhero_spotify_fret_v1';
 
   const settings = {
     audioOffsetMs: 0,
+    calibV2: true,
     masterVol: 85,
     sfxVol: 65,
     spVol: 35,
@@ -29,29 +31,53 @@
   let highScores = {}; // { `${md5}_${instrument}_${difficulty}`: { score, stars, pct, fc } }
 
   // Library state
-  let activeTab = 'online'; // 'online' | 'builtin' | 'local'
+  let activeTab = 'online'; // 'online' | 'spotify' | 'builtin' | 'local'
   let currentQuery = '';
   let currentPage = 1;
   let currentSongs = [];
+  let spotifySongs = [];
+  let spotifyPlaylistTitle = '';
+  let spotifyAbort = null;
   let selectedSong = null;
   let loadedPackage = null; // Unpacked package when already loaded for selectedSong
   let isStreaming = false;
 
-  // Calibration wizard state
+  // Sample-accurate Visual + Audio Calibration wizard state
   let calibActive = false;
   let calibExpectedTimes = [];
   let calibTapOffsets = [];
-  let calibInterval = null;
+  let calibRafId = null;
+  let calibBeatPerfTimes = [];
 
   function loadPersistedState() {
     try {
       const rawSet = localStorage.getItem(SETTINGS_KEY);
-      if (rawSet) Object.assign(settings, JSON.parse(rawSet));
+      if (rawSet) {
+        const parsed = JSON.parse(rawSet);
+        // Reset legacy v1 tap-calibrator double-counted hardware latency offset once so visuals align 1:1!
+        if (!parsed.calibV2) {
+          parsed.audioOffsetMs = 0;
+          parsed.calibV2 = true;
+        }
+        Object.assign(settings, parsed);
+        saveSettings();
+      }
     } catch (_) {}
 
     try {
       const rawScores = localStorage.getItem(SCORES_KEY);
       if (rawScores) highScores = JSON.parse(rawScores) || {};
+    } catch (_) {}
+
+    try {
+      const rawSp = localStorage.getItem(SPOTIFY_CACHE_KEY);
+      if (rawSp) {
+        const sp = JSON.parse(rawSp);
+        if (Array.isArray(sp?.songs)) {
+          spotifySongs = sp.songs;
+          spotifyPlaylistTitle = sp.title || 'Saved Spotify Setlist';
+        }
+      }
     } catch (_) {}
   }
 
@@ -127,15 +153,30 @@
   function switchLibraryTab(tab) {
     activeTab = tab;
     document.getElementById('tab-online').classList.toggle('active', tab === 'online');
+    document.getElementById('tab-spotify').classList.toggle('active', tab === 'spotify');
     document.getElementById('tab-builtin').classList.toggle('active', tab === 'builtin');
     document.getElementById('tab-local').classList.toggle('active', tab === 'local');
 
     document.getElementById('panel-online-controls').classList.toggle('hidden', tab !== 'online');
+    document.getElementById('panel-spotify').classList.toggle('hidden', tab !== 'spotify');
     document.getElementById('panel-local-drop').classList.toggle('hidden', tab !== 'local');
     document.getElementById('pagination-bar').classList.toggle('hidden', tab !== 'online');
 
     if (tab === 'online') {
       fetchOnlinePage(currentPage);
+    } else if (tab === 'spotify') {
+      const st = document.getElementById('song-list-status');
+      currentSongs = spotifySongs;
+      renderSongList(currentSongs);
+      if (currentSongs.length) {
+        st.classList.add('hidden');
+        if (!selectedSong || !currentSongs.some((s) => s.id === selectedSong.id)) {
+          selectSongItem(currentSongs[0]);
+        }
+      } else {
+        st.textContent = 'PASTE ANY PUBLIC SPOTIFY PLAYLIST LINK ABOVE (OR PICK A PRESET) — MATCHES CHARTS WITH ZERO DOWNLOAD UNTIL YOU PRESS HIT THE STAGE.';
+        st.classList.remove('hidden');
+      }
     } else if (tab === 'builtin') {
       document.getElementById('song-list-status').classList.add('hidden');
       currentSongs = window.AudioEngine.getBuiltinSongs();
@@ -514,81 +555,197 @@
     if (currentSongs.length) renderSongList(currentSongs);
   }
 
-  /* ==================== CALIBRATION TAP WIZARD ==================== */
+  /* ==================== SAMPLE-ACCURATE VISUAL + AUDIO CALIBRATION WIZARD ==================== */
 
   function startCalibrationWizard() {
     if (calibActive) {
       stopCalibrationWizard('Cancelled.');
       return;
     }
-    window.AudioEngine.ensureContext();
+    const audioCtx = window.AudioEngine.ensureContext();
     calibActive = true;
     calibExpectedTimes = [];
     calibTapOffsets = [];
+    calibBeatPerfTimes = [];
 
     const btn = document.getElementById('btn-calib-tap');
     const status = document.getElementById('calib-status-text');
+    const gemEl = document.getElementById('calib-visual-gem');
+    const zoneEl = document.getElementById('calib-target-zone');
     btn.textContent = 'STOP CALIBRATOR';
-    status.textContent = 'WAIT 4 CLICKS, THEN TAP SPACE ON BEATS 5-12';
+    status.textContent = 'WATCH GEM & LISTEN: WAIT 4 CLICKS, TAP SPACE ON BEATS 5-12';
 
-    const beatMs = 500; // 120 BPM
-    let step = 0;
-    const startPerf = performance.now() + 250;
+    const beatSec = 0.5; // 120 BPM
+    const totalBeats = 12;
+    const baseCtx = audioCtx.currentTime + 0.35;
+    const basePerf = performance.now() + 350;
+    // AudioEngine.getSongTime() ALREADY subtracts getHardwareLatencyMs()!
+    // Include hwMs in expected physical sound arrival so we NEVER double-subtract hardware latency!
+    const hwMs = window.AudioEngine.getHardwareLatencyMs ? window.AudioEngine.getHardwareLatencyMs() : 28;
+    const kbScanGraceMs = 14;
 
-    calibInterval = setInterval(() => {
-      const expected = startPerf + step * beatMs;
-      window.AudioEngine.playCalibrationTick(step % 4 === 0);
-      if (step >= 4 && step < 12) {
-        calibExpectedTimes.push(performance.now());
-        status.textContent = `TAP NOW! (${step - 3} / 8)`;
+    for (let step = 0; step < totalBeats; step++) {
+      const clickCtx = baseCtx + step * beatSec;
+      window.AudioEngine.playCalibrationTick(step % 4 === 0, clickCtx);
+      const heardPerf = basePerf + step * beatSec * 1000 + hwMs;
+      calibBeatPerfTimes.push(heardPerf);
+      if (step >= 4) {
+        calibExpectedTimes.push(heardPerf + kbScanGraceMs);
       }
-      step++;
-      if (step >= 13) {
+    }
+
+    const animateCalibBar = () => {
+      if (!calibActive) return;
+      const now = performance.now();
+      const firstBeat = calibBeatPerfTimes[0];
+      const elapsedBeats = (now - firstBeat) / (beatSec * 1000);
+      const beatIdx = Math.floor(elapsedBeats + 0.5);
+
+      if (beatIdx >= 4 && beatIdx < 12) {
+        status.textContent = `TAP SPACE WITH THE BEAT! (${Math.min(8, beatIdx - 3)} / 8)`;
+      }
+
+      // Move visual preview gem across track so it crosses target zone (82% width) right on each heard click + current offset!
+      const frac = ((elapsedBeats % 1) + 1) % 1; // 0.0 = exact beat!
+      // Map phase [-0.75 .. +0.25] -> x [4% .. 100%] so phase 0.0 lands right at 82% (target zone)!
+      const shiftedPhase = ((frac + 0.75) % 1);
+      if (gemEl) {
+        gemEl.style.left = `${(4 + shiftedPhase * 96).toFixed(1)}%`;
+      }
+      if (zoneEl) {
+        zoneEl.classList.toggle('flash', frac < 0.09 || frac > 0.93);
+      }
+
+      if (now > calibBeatPerfTimes[totalBeats - 1] + 420) {
         finishCalibrationWizard();
+        return;
       }
-    }, beatMs);
+      calibRafId = requestAnimationFrame(animateCalibBar);
+    };
+    calibRafId = requestAnimationFrame(animateCalibBar);
   }
 
   function handleCalibrationKeyTap(e) {
     if (!calibActive || calibExpectedTimes.length === 0) return;
-    if (e.repeat) return;
+    if (e.repeat || e.code === 'Escape') return;
     const now = performance.now();
-    const lastBeat = calibExpectedTimes[calibExpectedTimes.length - 1];
-    const diff = now - lastBeat;
-    if (Math.abs(diff) <= 240) {
-      calibTapOffsets.push(diff);
+    // Match tap to closest expected beat 5..12
+    let bestDiff = Infinity;
+    for (const exp of calibExpectedTimes) {
+      const d = now - exp;
+      if (Math.abs(d) < Math.abs(bestDiff)) bestDiff = d;
+    }
+    if (Math.abs(bestDiff) <= 210) {
+      calibTapOffsets.push(bestDiff);
     }
   }
 
   function finishCalibrationWizard() {
-    if (calibInterval) clearInterval(calibInterval);
-    calibInterval = null;
+    if (calibRafId) cancelAnimationFrame(calibRafId);
+    calibRafId = null;
     calibActive = false;
 
     const btn = document.getElementById('btn-calib-tap');
     const status = document.getElementById('calib-status-text');
-    btn.textContent = 'RUN 8-BEAT CLICK CALIBRATOR';
+    const zoneEl = document.getElementById('calib-target-zone');
+    if (zoneEl) zoneEl.classList.remove('flash');
+    btn.textContent = 'RUN 8-BEAT VISUAL + AUDIO CALIBRATOR';
 
     if (calibTapOffsets.length >= 3) {
+      // Trim extreme outlier if >= 5 taps for rock-solid accuracy
+      const sorted = [...calibTapOffsets].sort((a, b) => a - b);
+      const trimmed = sorted.length >= 5 ? sorted.slice(1, -1) : sorted;
       const avg = Math.round(
-        calibTapOffsets.reduce((a, b) => a + b, 0) / calibTapOffsets.length / 5
+        trimmed.reduce((a, b) => a + b, 0) / trimmed.length / 5
       ) * 5;
       const clamped = Math.max(-250, Math.min(250, avg));
       settings.audioOffsetMs = clamped;
       saveSettings();
       syncSettingsDOM();
-      status.textContent = `LOCKED IN AT ${clamped > 0 ? '+' : ''}${clamped} MS (${calibTapOffsets.length} TAPS)`;
+      status.textContent = `VISUALS & AUDIO LOCKED AT ${clamped > 0 ? '+' : ''}${clamped} MS`;
     } else {
       status.textContent = 'TOO FEW TAPS — TAP SPACE ON BEATS 5-12.';
     }
   }
 
   function stopCalibrationWizard(msg = '') {
-    if (calibInterval) clearInterval(calibInterval);
-    calibInterval = null;
+    if (calibRafId) cancelAnimationFrame(calibRafId);
+    calibRafId = null;
     calibActive = false;
-    document.getElementById('btn-calib-tap').textContent = 'RUN 8-BEAT CLICK CALIBRATOR';
+    const zoneEl = document.getElementById('calib-target-zone');
+    if (zoneEl) zoneEl.classList.remove('flash');
+    document.getElementById('btn-calib-tap').textContent = 'RUN 8-BEAT VISUAL + AUDIO CALIBRATOR';
     document.getElementById('calib-status-text').textContent = msg;
+  }
+
+  /* ==================== ZERO-DOWNLOAD SPOTIFY PLAYLIST BUILDER ==================== */
+
+  async function runSpotifyPlaylistBuild(rawInput) {
+    if (spotifyAbort) spotifyAbort.abort();
+    spotifyAbort = new AbortController();
+    const signal = spotifyAbort.signal;
+
+    const progWrap = document.getElementById('spotify-progress-bar');
+    const progTxt = document.getElementById('spotify-progress-text');
+    const progFill = document.getElementById('spotify-progress-fill');
+    const stopBtn = document.getElementById('btn-spotify-stop');
+    const buildBtn = document.getElementById('btn-spotify-build');
+    const st = document.getElementById('song-list-status');
+
+    progWrap.classList.remove('hidden');
+    stopBtn.classList.remove('hidden');
+    buildBtn.disabled = true;
+    progFill.style.width = '5%';
+
+    try {
+      const { playlistName, tracks } = await window.SngLoader.extractSpotifyPlaylistTracks(rawInput, (msg) => {
+        progTxt.textContent = msg;
+      });
+      spotifyPlaylistTitle = playlistName;
+      progTxt.textContent = `FOUND ${tracks.length} TRACKS IN "${playlistName.toUpperCase()}" — MATCHING ENCORE CHARTS...`;
+
+      const instrument = document.getElementById('filter-instrument')?.value || 'guitar';
+      await window.SngLoader.matchPlaylistToEncore(tracks, {
+        vocalsOnly: false,
+        instrument,
+        signal,
+        onBatchProgress: ({ matched, scanned, total }) => {
+          spotifySongs = matched;
+          currentSongs = matched;
+          const pct = Math.round((scanned / Math.max(1, total)) * 100);
+          progFill.style.width = `${pct}%`;
+          progTxt.textContent = `${playlistName.toUpperCase()}: MATCHED ${matched.length} PLAYABLE CHARTS (${scanned}/${total} SCANNED)`;
+          if (activeTab === 'spotify') {
+            if (matched.length > 0) {
+              st.classList.add('hidden');
+              renderSongList(matched);
+              if (!selectedSong || !matched.some((s) => s.id === selectedSong.id)) {
+                selectSongItem(matched[0]);
+              }
+            }
+          }
+        }
+      });
+
+      try {
+        localStorage.setItem(SPOTIFY_CACHE_KEY, JSON.stringify({
+          title: spotifyPlaylistTitle,
+          songs: spotifySongs.slice(0, 300)
+        }));
+      } catch (_) {}
+
+      if (!spotifySongs.length) {
+        st.textContent = 'NO MATCHING GUITAR CHARTS FOUND ON ENCORE FOR THOSE TRACKS — TRY A ROCK / POP / METAL PLAYLIST.';
+        st.classList.remove('hidden');
+      }
+    } catch (err) {
+      if (!signal.aborted) {
+        progTxt.textContent = `SPOTIFY IMPORT ERROR: ${err.message}`;
+      }
+    } finally {
+      stopBtn.classList.add('hidden');
+      buildBtn.disabled = false;
+    }
   }
 
   /* ==================== SETTINGS & UI EVENT WIRING ==================== */
@@ -731,8 +888,33 @@
 
     // Library tabs
     document.getElementById('tab-online').addEventListener('click', () => switchLibraryTab('online'));
+    document.getElementById('tab-spotify').addEventListener('click', () => switchLibraryTab('spotify'));
     document.getElementById('tab-builtin').addEventListener('click', () => switchLibraryTab('builtin'));
     document.getElementById('tab-local').addEventListener('click', () => switchLibraryTab('local'));
+
+    // Spotify Playlist Setlist Builder
+    document.getElementById('spotify-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const val = document.getElementById('spotify-url-input').value;
+      if (val.trim()) runSpotifyPlaylistBuild(val);
+    });
+    document.getElementById('btn-spotify-stop').addEventListener('click', () => {
+      if (spotifyAbort) spotifyAbort.abort();
+    });
+    document.getElementById('btn-spotify-paste-toggle').addEventListener('click', () => {
+      document.getElementById('spotify-paste-wrap').classList.toggle('hidden');
+    });
+    document.getElementById('btn-spotify-paste-run').addEventListener('click', () => {
+      const txt = document.getElementById('spotify-paste-area').value;
+      if (txt.trim()) runSpotifyPlaylistBuild(txt);
+    });
+    for (const spChip of document.querySelectorAll('.spotify-preset-chip')) {
+      spChip.addEventListener('click', () => {
+        const url = spChip.dataset.spUrl;
+        document.getElementById('spotify-url-input').value = url;
+        runSpotifyPlaylistBuild(url);
+      });
+    }
 
     // Online Search & Quick Setlist Chips
     document.getElementById('search-form').addEventListener('submit', (e) => {
@@ -816,7 +998,37 @@
     document.getElementById('btn-play-song').addEventListener('click', handlePlaySelectedSong);
 
     // Pause & Fail Overlays
-    document.getElementById('btn-hud-pause').addEventListener('click', () => window.Gameplay.pause());
+    const refreshPauseTimingStat = () => {
+      const stats = window.Gameplay.getTimingStats ? window.Gameplay.getTimingStats() : { samples: 0, avgMs: 0 };
+      const lbl = document.getElementById('lbl-pause-timing-stat');
+      if (!lbl) return;
+      const offStr = `${settings.audioOffsetMs > 0 ? '+' : ''}${settings.audioOffsetMs}ms`;
+      if (stats.samples >= 5) {
+        const dir = stats.avgMs < -6 ? 'EARLY' : (stats.avgMs > 6 ? 'LATE' : 'DEAD ON');
+        lbl.textContent = `SYNC ${offStr} • AVG HIT: ${stats.avgMs > 0 ? '+' : ''}${stats.avgMs}ms (${dir})`;
+      } else {
+        lbl.textContent = `VISUAL SYNC OFFSET: ${offStr}`;
+      }
+    };
+    document.getElementById('btn-hud-pause').addEventListener('click', () => {
+      window.Gameplay.pause();
+      refreshPauseTimingStat();
+    });
+    window.Controls.on('pause', () => setTimeout(refreshPauseTimingStat, 10));
+    document.getElementById('btn-pause-autosync').addEventListener('click', () => {
+      const stats = window.Gameplay.getTimingStats ? window.Gameplay.getTimingStats() : { samples: 0, avgMs: 0 };
+      if (stats.samples >= 3) {
+        // If avgMs is negative (player hits before gem reaches socket), decrease offset so gems arrive earlier in lockstep!
+        const delta = Math.round(stats.avgMs / 5) * 5;
+        settings.audioOffsetMs = Math.max(-250, Math.min(250, settings.audioOffsetMs + delta));
+        saveSettings();
+        syncSettingsDOM();
+        document.getElementById('lbl-pause-timing-stat').textContent =
+          `ALIGNED VISUALS TO ${settings.audioOffsetMs > 0 ? '+' : ''}${settings.audioOffsetMs}ms!`;
+      } else {
+        openSettingsModal();
+      }
+    });
     document.getElementById('btn-pause-resume').addEventListener('click', () => window.Gameplay.resume());
     document.getElementById('btn-pause-restart').addEventListener('click', () => window.Gameplay.restart());
     document.getElementById('btn-pause-jump').addEventListener('click', () => {
@@ -934,6 +1146,12 @@
     });
 
     document.getElementById('btn-calib-tap').addEventListener('click', startCalibrationWizard);
+    document.getElementById('btn-calib-reset').addEventListener('click', () => {
+      stopCalibrationWizard('RESET TO 0 MS (AUTO HARDWARE SYNC)');
+      settings.audioOffsetMs = 0;
+      saveSettings();
+      syncSettingsDOM();
+    });
     window.addEventListener('keydown', handleCalibrationKeyTap);
 
     // Live in-game [ and ] +/-5ms offset nudging (when not bound to frets/strum)

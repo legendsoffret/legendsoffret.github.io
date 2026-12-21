@@ -1,12 +1,76 @@
 /* ==========================================================================
-   LEGENDS OF SONG — Rocky Y2K Grunge Vocal Stage & SingStar Booth Styling
-   Oxidized Y2K steel-teal, distressed chrome, tarnished brass & zine grit.
+   LEGENDS OF SONG — Darker Underground Y2K Grunge Vocal Club & SingStar Stage
+   Obsidian void steel, gunmetal chrome, cold electric cyan & blood crimson.
+   Zero glassmorphism, zero SaaS fonts, zero emojis.
    ========================================================================== */
 
 body.y2k-vocal-theme {
-  --vocal-teal: #1c8ca6;
+  --vocal-teal: #157a94;
   --vocal-cyan: #38e8ff;
-  --vocal-chrome: #d8dee3;
+  --vocal-crimson: #ff334b;
+  --vocal-chrome: #dce5ee;
+}
+
+/* Darker Y2K Underground Grunge Club Theme (Default for Legends of Song) */
+body.y2k-vocal-theme.dark-club {
+  --ink-black: #030407;
+  --tolex-dark: #07090d;
+  --tolex-mid: #0c1017;
+  --paper-bone: #e3eaf2;
+  --paper-aged: #9aa7b8;
+  --brass-gold: #4e6278;
+  --brass-bright: #7fa2c4;
+  background: #030407;
+}
+
+body.y2k-vocal-theme.dark-club .stage-backdrop {
+  background:
+    radial-gradient(ellipse at 50% 14%, rgba(20, 112, 142, 0.24) 0%, transparent 56%),
+    radial-gradient(ellipse at 82% 86%, rgba(168, 18, 42, 0.18) 0%, transparent 52%),
+    linear-gradient(180deg, #06080c 0%, #020305 100%);
+}
+
+body.y2k-vocal-theme.dark-club .song-bg-image {
+  filter: contrast(1.3) saturate(0.6) brightness(0.19) blur(7px);
+}
+
+body.y2k-vocal-theme.dark-club .spotlight-1 {
+  background: conic-gradient(from 167deg at 50% 0%, transparent 0deg, rgba(45, 195, 230, 0.10) 14deg, transparent 28deg);
+}
+
+body.y2k-vocal-theme.dark-club .spotlight-2 {
+  background: conic-gradient(from 167deg at 50% 0%, transparent 0deg, rgba(195, 24, 52, 0.11) 14deg, transparent 28deg);
+}
+
+body.y2k-vocal-theme.dark-club .top-bar,
+body.y2k-vocal-theme.dark-club .library-left,
+body.y2k-vocal-theme.dark-club .library-right,
+body.y2k-vocal-theme.dark-club .modal-window,
+body.y2k-vocal-theme.dark-club .overlay-box,
+body.y2k-vocal-theme.dark-club .results-card {
+  background: #07090e;
+  border-color: #2d3947;
+}
+
+body.y2k-vocal-theme.dark-club .song-row {
+  background: #090c12;
+  border-color: #1c2430;
+}
+
+body.y2k-vocal-theme.dark-club .song-row:hover {
+  background: #0f151f;
+  border-color: #3d5166;
+}
+
+body.y2k-vocal-theme.dark-club .song-row.selected {
+  background: linear-gradient(90deg, rgba(20, 118, 148, 0.34) 0%, #0d131c 100%);
+  border-color: var(--vocal-cyan);
+}
+
+body.y2k-vocal-theme.dark-club .lib-tab.active {
+  background: #12586e;
+  border-color: var(--vocal-cyan);
+  color: #fff;
 }
 
 .vocal-topbar {
@@ -17,11 +81,12 @@ a.amp-btn {
   text-decoration: none;
 }
 
+/* ==================== DUAL P1 / P2 MIC VU MONITOR ==================== */
 .mic-monitor-box {
-  background: #0a0909;
-  border: 2px solid #3c332b;
-  padding: 8px 10px;
-  margin-bottom: 10px;
+  background: #05070a;
+  border: 2px solid #2b3644;
+  padding: 7px 10px;
+  margin-bottom: 8px;
   box-shadow: 3px 3px 0 #000;
 }
 
@@ -30,10 +95,16 @@ a.amp-btn {
   justify-content: space-between;
   align-items: center;
   gap: 8px;
-  font-size: 10.5px;
+  font-size: 10px;
   font-weight: 700;
-  letter-spacing: 0.9px;
-  margin-bottom: 6px;
+  letter-spacing: 0.8px;
+  margin-bottom: 4px;
+}
+
+.mic2-mon-wrap {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px dashed #25303d;
 }
 
 .mic-status-badge {
@@ -47,28 +118,279 @@ a.amp-btn {
   color: #36ff6a;
 }
 
+.mic-status-badge.p2.live {
+  color: #ff5c70;
+}
+
 .mic-live-note {
   color: var(--vocal-cyan);
-  font-size: 12px;
+  font-size: 11.5px;
   white-space: nowrap;
 }
 
+.mic-live-note.p2 {
+  color: var(--vocal-crimson);
+}
+
 .mic-vu-track {
-  height: 7px;
-  background: #1a1614;
+  height: 6px;
+  background: #10141b;
   border: 1px solid #000;
 }
 
 .mic-vu-fill {
   height: 100%;
   width: 0%;
-  background: linear-gradient(90deg, #26e639 0%, #f5d316 70%, #e82525 100%);
-  transition: width 0.05s linear;
+  background: linear-gradient(90deg, #22d6e8 0%, #38e8ff 65%, #ffe066 100%);
+  transition: width 0.04s linear;
+}
+
+.mic-vu-fill.p2 {
+  background: linear-gradient(90deg, #d62246 0%, #ff334b 65%, #ffe066 100%);
+}
+
+/* ==================== COMPACT RIG INSPECTOR & CONTROLS ==================== */
+.rig-compact-header {
+  display: flex;
+  gap: 11px;
+  align-items: center;
+  margin-bottom: 6px;
+}
+
+.album-art-frame.compact-art {
+  width: 76px;
+  height: 76px;
+  min-width: 76px;
+  margin: 0;
+}
+
+.rig-title-col {
+  min-width: 0;
+  flex: 1;
+}
+
+.rig-title-col .insp-title {
+  font-size: 18px;
+  line-height: 1.1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rig-title-col .insp-artist {
+  font-size: 12.5px;
+  margin-top: 2px;
+}
+
+.insp-meta-mini {
+  font-size: 10.5px;
+  color: var(--paper-aged);
+  margin-top: 3px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rig-title-col .insp-personal-best {
+  margin-top: 4px;
+  padding: 2px 6px;
+  font-size: 10.5px;
+  display: inline-flex;
+  gap: 5px;
+}
+
+.vocal-rig-controls {
+  padding: 8px 10px;
+  gap: 7px;
+}
+
+.two-col-rig {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+/* Segmented Mode Selector (SOLO / DUEL 1V1 / TOGETHER CO-OP) */
+.vmode-seg-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 5px;
+}
+
+.vmode-btn {
+  background: #0a0d13;
+  border: 2px solid #2b3644;
+  color: var(--paper-aged);
+  font-family: var(--font-poster);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.7px;
+  padding: 5px 4px;
+  cursor: pointer;
+  box-shadow: 2px 2px 0 #000;
+}
+
+.vmode-btn:hover {
+  border-color: var(--paper-bone);
+  color: #fff;
+}
+
+.vmode-btn.active[data-vmode="solo"] {
+  background: #125369;
+  border-color: var(--vocal-cyan);
+  color: #fff;
+}
+
+.vmode-btn.active[data-vmode="duel"] {
+  background: linear-gradient(135deg, #125369 0%, #7a1424 100%);
+  border-color: #ffe066;
+  color: #fff;
+}
+
+.vmode-btn.active[data-vmode="coop"] {
+  background: #185c3c;
+  border-color: #45ff88;
+  color: #fff;
+}
+
+/* Song Vocals Booster Quick Pills */
+.rig-label-with-pills {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+}
+
+.mini-pill-group {
+  display: flex;
+  gap: 3px;
+}
+
+.vguide-preset {
+  background: #0b0e14;
+  border: 1px solid #334152;
+  color: var(--paper-aged);
+  font-family: var(--font-poster);
+  font-size: 9.5px;
+  font-weight: 700;
+  padding: 1px 5px;
+  cursor: pointer;
+}
+
+.vguide-preset:hover,
+.vguide-preset.active {
+  background: #176b85;
+  border-color: var(--vocal-cyan);
+  color: #fff;
+}
+
+/* Live Mic Pass-Through + Reverb + Garage Amp / Radio FX Rack */
+.mic-fx-rack {
+  background: #05070b;
+  border: 1px solid #2b3847;
+  padding: 7px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.mic-fx-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+}
+
+.mic-out-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: #10141d;
+  border: 2px solid #364556;
+  color: var(--paper-aged);
+  font-family: var(--font-poster);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.7px;
+  padding: 4px 9px;
+  cursor: pointer;
+  box-shadow: 2px 2px 0 #000;
+}
+
+.mic-out-toggle.live {
+  background: #114c30;
+  border-color: #36ff6a;
+  color: #fff;
+}
+
+.compact-oct {
+  font-size: 10px !important;
+  padding: 3px 6px !important;
+}
+
+.fx-preset-strip {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.fx-strip-lbl {
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--paper-aged);
+  letter-spacing: 0.7px;
+  margin-right: 2px;
+}
+
+.vfx-btn {
+  background: #0d1118;
+  border: 1px solid #313e4f;
+  color: var(--paper-aged);
+  font-family: var(--font-poster);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.6px;
+  padding: 3px 7px;
+  cursor: pointer;
+}
+
+.vfx-btn:hover {
+  border-color: #fff;
+  color: #fff;
+}
+
+.vfx-btn.active[data-vfx="clean"] {
+  background: #18586e;
+  border-color: var(--vocal-cyan);
+  color: #fff;
+}
+
+.vfx-btn.active[data-vfx="amp"] {
+  background: #8c1b1b;
+  border-color: #ff9d3b;
+  color: #fff;
+}
+
+.vfx-btn.active[data-vfx="radio"] {
+  background: #6b5311;
+  border-color: #ffe066;
+  color: #fff;
+}
+
+.vfx-btn.active[data-vfx="grunge"] {
+  background: #47205c;
+  border-color: #d77bff;
+  color: #fff;
+}
+
+.fx-sliders-mini label {
+  font-size: 10px;
 }
 
 .vocal-type-tag {
-  background: #0b0908;
-  border: 1px solid #4a3c30;
+  background: #080a0e;
+  border: 1px solid #354252;
   color: var(--paper-aged);
   padding: 2px 7px;
   font-size: 10.5px;
@@ -82,17 +404,56 @@ a.amp-btn {
 }
 
 .vocal-cta {
-  background: linear-gradient(180deg, #1b7e96 0%, #0e4657 100%);
+  background: linear-gradient(180deg, #177891 0%, #0b3c4d 100%);
   border-color: var(--paper-bone);
+  padding: 10px 14px;
 }
 .vocal-cta:hover:not(:disabled) {
-  background: linear-gradient(180deg, #249cb8 0%, #145c73 100%);
+  background: linear-gradient(180deg, #2298b5 0%, #115269 100%);
 }
 
+/* ==================== STAGE HUD & 1V1 DUEL SCOREBOARD ==================== */
 #vocal-canvas {
   width: 100%;
   height: 100%;
   display: block;
+}
+
+.stage-quick-switches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 8px;
+  pointer-events: auto;
+}
+
+.stage-mini-btn {
+  background: rgba(7, 10, 15, 0.92);
+  border: 1.5px solid #3a495c;
+  color: var(--paper-bone);
+  font-family: var(--font-poster);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.7px;
+  padding: 3px 8px;
+  cursor: pointer;
+  box-shadow: 2px 2px 0 #000;
+}
+
+.stage-mini-btn:hover {
+  border-color: var(--vocal-cyan);
+}
+
+.stage-mini-btn.on {
+  background: #104d31;
+  border-color: #36ff6a;
+  color: #fff;
+}
+
+.stage-mini-btn.fx-hot {
+  background: #7d1919;
+  border-color: #ffb347;
+  color: #fff;
 }
 
 .vocal-sp-top {
@@ -101,7 +462,7 @@ a.amp-btn {
   left: 50%;
   transform: translateX(-50%);
   width: 260px;
-  background: #120f0e;
+  background: #07090e;
   border: 2px solid var(--brass-gold);
   box-shadow: 5px 5px 0 #000;
   padding: 6px 10px;
@@ -111,14 +472,14 @@ a.amp-btn {
 
 .vsp-bar-outer {
   height: 9px;
-  background: #070606;
-  border: 1px solid #3c3027;
+  background: #030406;
+  border: 1px solid #2b3746;
 }
 
 .vsp-bar-fill {
   height: 100%;
   width: 0%;
-  background: linear-gradient(90deg, #1c8ca6, #38e8ff, #d8fbff);
+  background: linear-gradient(90deg, #157a94, #38e8ff, #d8fbff);
   transition: width 0.1s linear;
 }
 
@@ -135,20 +496,138 @@ a.amp-btn {
   font-size: 22px;
   color: var(--paper-bone);
   padding-left: 8px;
-  border-left: 2px solid #3c3027;
+  border-left: 2px solid #2c3745;
 }
 .vocal-mult-pill span {
   font-size: 14px;
   color: var(--vocal-cyan);
 }
 
+/* Duel 1v1 Top-Right Split Scoreboard */
+.duel-hud-card {
+  background: rgba(6, 8, 13, 0.94);
+  border: 2px solid #3c4d61;
+  box-shadow: 5px 5px 0 #000;
+  padding: 7px 11px;
+  min-width: 235px;
+  margin-bottom: 6px;
+}
+
+.duel-lead-banner {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  text-align: center;
+  color: #ffe066;
+  padding-bottom: 5px;
+  margin-bottom: 5px;
+  border-bottom: 1px solid #242f3d;
+}
+
+.duel-scores-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.duel-p-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 4px 6px;
+  background: #0b0f17;
+  border: 1px solid #232e3c;
+}
+
+.duel-p-col.p1 {
+  border-left: 3px solid var(--vocal-cyan);
+}
+
+.duel-p-col.p2 {
+  border-left: 3px solid var(--vocal-crimson);
+}
+
+.duel-p-tag {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.8px;
+}
+.duel-p-col.p1 .duel-p-tag { color: var(--vocal-cyan); }
+.duel-p-col.p2 .duel-p-tag { color: var(--vocal-crimson); }
+
+.duel-p-col strong {
+  font-family: var(--font-rock);
+  font-size: 21px;
+  color: #fff;
+  line-height: 1.15;
+}
+
+.duel-p-col small {
+  font-size: 10.5px;
+  color: var(--paper-aged);
+}
+
+/* ==================== PAUSE OVERLAY VOCAL FX CONSOLE ==================== */
+.vocal-pause-box {
+  width: min(620px, 94vw);
+}
+
+.pause-fx-console {
+  background: #05070b;
+  border: 2px solid #2f3e4f;
+  padding: 11px 13px;
+  margin: 10px 0 14px;
+  text-align: left;
+  box-shadow: 4px 4px 0 #000;
+}
+
+.pause-fx-title {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 1.1px;
+  color: var(--vocal-cyan);
+  margin-bottom: 8px;
+}
+
+.pause-fx-toprow {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.pause-sliders-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px 14px;
+}
+
+.pause-sliders-grid label {
+  display: block;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--paper-aged);
+  margin-bottom: 3px;
+}
+
+.pause-sliders-grid strong {
+  color: var(--paper-bone);
+}
+
+.pause-sliders-grid input[type="range"] {
+  width: 100%;
+}
+
+/* ==================== BOTTOM KARAOKE BOX & RESULTS DUEL BANNER ==================== */
 .vocal-karaoke-footer {
   position: absolute;
-  bottom: 22px;
+  bottom: 20px;
   left: 50%;
   transform: translateX(-50%);
   width: min(860px, 92vw);
-  background: rgba(14, 11, 10, 0.92);
+  background: rgba(6, 8, 12, 0.93);
   border: 3px solid var(--brass-gold);
   box-shadow: 8px 8px 0 #000;
   padding: 12px 22px;
@@ -165,4 +644,48 @@ a.amp-btn {
   font-size: 16.5px;
   min-height: 21px;
   margin-top: 3px;
+}
+
+.res-duel-summary {
+  background: #05070c;
+  border: 2px solid #38495e;
+  padding: 10px 16px;
+  margin-bottom: 14px;
+  box-shadow: 4px 4px 0 #000;
+}
+
+.res-duel-headline {
+  font-family: var(--font-rock);
+  font-size: 22px;
+  color: #ffe066;
+  text-align: center;
+  margin-bottom: 8px;
+}
+
+.res-duel-cols {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.res-duel-p {
+  padding: 8px 12px;
+  background: #0b0f17;
+  border: 1px solid #253140;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.res-duel-p.p1 { border-left: 4px solid var(--vocal-cyan); }
+.res-duel-p.p2 { border-left: 4px solid var(--vocal-crimson); }
+
+.vocal-mixer-modal {
+  width: min(700px, 94vw);
+}
+
+.modal-check-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }

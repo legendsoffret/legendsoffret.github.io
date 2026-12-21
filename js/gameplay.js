@@ -13,9 +13,9 @@
 (function () {
   'use strict';
 
-  const REAL_HIT_WINDOW_SEC = 0.082; // ±82ms physical human timing window
-  const STRUM_SLOP_MS = 40;          // 40ms grace window when strum slightly precedes fret finger
-  const HOPO_RESTRUM_ABSORB_MS = 75; // 75ms absorb window if right hand strums an already-tapped HOPO
+  const REAL_HIT_WINDOW_SEC = 0.095; // ±95ms authentic Guitar Hero III hit window
+  const STRUM_SLOP_MS = 60;          // 60ms grace window when strum slightly precedes fret finger on fast runs
+  const HOPO_RESTRUM_ABSORB_MS = 185; // Max wall-clock grace if right hand strums an already auto-tapped HOPO/Tap
 
   let active = false;
   let paused = false;
@@ -55,7 +55,7 @@
 
   // Input timing buffers
   let armedStrumUntilMs = 0;
-  let lastNonStrumHitMs = 0;
+  let lastNonStrumHit = null; // { noteId, noteTime, wallMs, absorbed }
   let lastOverstrumSfxMs = 0;
   let pendingGamepadAction = null; // { lane, expiresMs, isChordAttempt }
 
@@ -174,7 +174,7 @@
     timingSamples = 0;
 
     armedStrumUntilMs = 0;
-    lastNonStrumHitMs = 0;
+    lastNonStrumHit = null;
     lastOverstrumSfxMs = 0;
     pendingGamepadAction = null;
     resetHopoPreHold();
@@ -341,18 +341,25 @@
     const candidate = findEarliestCandidateInWindow(t, win);
     if (candidate && doesHeldMaskMatchNote(candidate, heldMask)) {
       armedStrumUntilMs = 0;
-      lastNonStrumHitMs = 0;
+      lastNonStrumHit = null;
       registerNoteHit(candidate, t, false);
       return;
     }
 
-    // Absorb 1 right-hand strum if a HOPO/Tap note was JUST hit by left-hand tap <75ms ago!
-    if (lastNonStrumHitMs > 0 && nowMs - lastNonStrumHitMs <= HOPO_RESTRUM_ABSORB_MS) {
-      lastNonStrumHitMs = 0;
+    // Clone Hero HOPO/Tap Re-Strum Absorption:
+    // If a HOPO or Tap note was already auto-hit by fretting/pre-holding early, and the player's
+    // right hand strums on beat inside that note's hit window (or within 185ms), absorb 1 strum cleanly!
+    if (
+      lastNonStrumHit &&
+      !lastNonStrumHit.absorbed &&
+      (nowMs - lastNonStrumHit.wallMs <= HOPO_RESTRUM_ABSORB_MS ||
+        t <= lastNonStrumHit.noteTime + win + 0.035 * (session ? session.songSpeed : 1))
+    ) {
+      lastNonStrumHit.absorbed = true;
       return;
     }
 
-    // Arm 40ms Strum Slop Window; if no note locks in within 40ms, fires audible Overstrum!
+    // Arm 60ms Strum Slop Window; if no note locks in within 60ms, fires audible Overstrum!
     armedStrumUntilMs = nowMs + STRUM_SLOP_MS;
   }
 
@@ -435,7 +442,6 @@
 
     if (candidate.isOpen) {
       if (!isDown && heldMask === 0) {
-        lastNonStrumHitMs = nowMs;
         registerNoteHit(candidate, t, true);
         return true;
       }
@@ -444,7 +450,6 @@
 
     if (candidate.isChord) {
       if (heldMask === candidate.mask) {
-        lastNonStrumHitMs = nowMs;
         registerNoteHit(candidate, t, true);
         return true;
       }
@@ -455,14 +460,12 @@
     if (isDown) {
       // Hammer-On: pressed target fret while no higher fret is held
       if (changedLane === targetLane && doesHeldMaskMatchNote(candidate, heldMask)) {
-        lastNonStrumHitMs = nowMs;
         registerNoteHit(candidate, t, true);
         return true;
       }
     } else {
       // Pull-Off: released a higher fret down to anchored targetLane!
       if (changedLane > targetLane && doesHeldMaskMatchNote(candidate, heldMask)) {
-        lastNonStrumHitMs = nowMs;
         registerNoteHit(candidate, t, true);
         return true;
       }
@@ -536,6 +539,16 @@
     if (streak > bestStreak) bestStreak = streak;
     canHopo = true;
     resetHopoPreHold();
+    if (wasNonStrum) {
+      lastNonStrumHit = {
+        noteId: note.id,
+        noteTime: note.time,
+        wallMs: performance.now(),
+        absorbed: false
+      };
+    } else {
+      lastNonStrumHit = null;
+    }
 
     const newBaseMult = getBaseMultiplier();
     if (newBaseMult > prevBaseMult) {
@@ -758,8 +771,8 @@
     advanceEvalCursor();
     const nextNote = notes[evalCursor];
     if (nextNote && !nextNote.hit && !nextNote.missed) {
-      // Trigger pre-held HOPOs cleanly as the note arrives within 28ms of the strikeline
-      if (t >= nextNote.time - 0.028 * session.songSpeed && t <= nextNote.time + win) {
+      // Trigger pre-held HOPOs/Taps right as the gem visually crosses the bottom strikeline socket (-12ms)
+      if (t >= nextNote.time - 0.012 * session.songSpeed && t <= nextNote.time + win) {
         if (window.Controls.isGamepadMode() && nextNote.isOpen && heldMask === 0) {
           registerNoteHit(nextNote, t, true);
         } else if (
@@ -768,9 +781,8 @@
           doesHeldMaskMatchNote(nextNote, heldMask)
         ) {
           const canFireHopo = nextNote.isHopo && canHopo;
-          const canFireTap = nextNote.isTap && (canHopo || nowMs - hopoPreHold.armedAtMs <= 250);
+          const canFireTap = nextNote.isTap && (canHopo || nowMs - hopoPreHold.armedAtMs <= 280);
           if (canFireHopo || canFireTap) {
-            lastNonStrumHitMs = nowMs;
             registerNoteHit(nextNote, t, true);
           }
         }
@@ -1221,6 +1233,10 @@
     resume,
     restart,
     jumpToPracticeSection,
+    getTimingStats: () => ({
+      samples: timingSamples,
+      avgMs: timingSamples > 0 ? Math.round(totalTimingErrorMs / timingSamples) : 0
+    }),
     isActive: () => active,
     isPaused: () => paused
   };

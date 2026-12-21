@@ -979,25 +979,28 @@
 
     // 3. Elevated 3D Colored Star Body
     const bodyGrad = ctx.createLinearGradient(cx - sRx, y - lift, cx + sRx, y + sRy);
-    bodyGrad.addColorStop(0, note.isTap ? '#1b2432' : lightCol);
-    bodyGrad.addColorStop(0.5, note.isTap ? '#101620' : baseCol);
-    bodyGrad.addColorStop(1, note.isTap ? '#070a10' : darkCol);
+    bodyGrad.addColorStop(0, lightCol);
+    bodyGrad.addColorStop(0.5, baseCol);
+    bodyGrad.addColorStop(1, darkCol);
 
+    ctx.save();
+    if (note.isTap) ctx.globalAlpha *= 0.80;
     traceStarPath(ctx, cx, y - lift * 0.45, sRx * 0.90, sRy * 0.90, 0.47);
     ctx.fillStyle = bodyGrad;
     ctx.fill();
+    ctx.restore();
     ctx.lineWidth = Math.max(1.2, 2.2 * scale);
-    ctx.strokeStyle = note.isTap ? baseCol : '#ffffff';
+    ctx.strokeStyle = note.isTap ? SP_CYAN : '#ffffff';
     ctx.stroke();
 
-    // 4. Top Crown of the 3D Star (HOPO glowing white star dome vs Strum black-ring star cap vs Tap dark core)
+    // 4. Top Crown of the 3D Star (HOPO glowing white star dome vs Strum black-ring star cap vs Tap translucent halo)
     const crownY = y - lift * 0.95;
     if (note.isTap) {
-      traceStarPath(ctx, cx, crownY, sRx * 0.54, sRy * 0.54, 0.48);
-      ctx.fillStyle = '#070a10';
+      traceStarPath(ctx, cx, crownY, sRx * 0.56, sRy * 0.56, 0.48);
+      ctx.fillStyle = darkCol;
       ctx.fill();
-      ctx.lineWidth = Math.max(1.2, 2.2 * scale);
-      ctx.strokeStyle = SP_CYAN;
+      ctx.lineWidth = Math.max(1.5, 2.6 * scale);
+      ctx.strokeStyle = '#e6fcff';
       ctx.stroke();
     } else if (note.isHopo) {
       ctx.save();
@@ -1115,20 +1118,32 @@
       ctx.stroke();
 
       if (note.isTap) {
-        drawConeBody(ctx, cx, p.y, rx * 0.92, ry * 0.92, rx * 0.54, ry * 0.52, lift * 0.85, '#171b24', '#080a0f');
-        ctx.beginPath();
-        ctx.ellipse(cx, p.y, rx * 0.93, ry * 0.93, 0, 0, Math.PI * 2);
-        ctx.lineWidth = Math.max(1.8, 3.6 * p.scale);
-        ctx.strokeStyle = baseCol;
-        ctx.stroke();
+        // Translucent Colored Glass Gem + Glowing Silver-Cyan Halo Cap (unmistakably lane-colored, not pitch-black!)
+        ctx.save();
+        ctx.globalAlpha *= 0.78;
+        drawConeBody(ctx, cx, p.y, rx * 0.94, ry * 0.94, rx * 0.58, ry * 0.56, lift * 0.92, lightCol, darkCol);
+        ctx.restore();
 
         ctx.beginPath();
-        ctx.ellipse(cx, p.y - lift * 0.85, rx * 0.54, ry * 0.52, 0, 0, Math.PI * 2);
-        ctx.fillStyle = '#07090d';
-        ctx.fill();
-        ctx.lineWidth = Math.max(1.2, 2.2 * p.scale);
-        ctx.strokeStyle = '#ffffff';
+        ctx.ellipse(cx, p.y, rx * 0.94, ry * 0.94, 0, 0, Math.PI * 2);
+        ctx.lineWidth = Math.max(1.6, 3.0 * p.scale);
+        ctx.strokeStyle = lightCol;
         ctx.stroke();
+
+        const tapTopY = p.y - lift * 0.92;
+        ctx.save();
+        ctx.shadowBlur = 9 * p.scale;
+        ctx.shadowColor = '#d8fbff';
+        ctx.beginPath();
+        ctx.ellipse(cx, tapTopY, rx * 0.58, ry * 0.56, 0, 0, Math.PI * 2);
+        ctx.fillStyle = baseCol;
+        ctx.globalAlpha *= 0.55;
+        ctx.fill();
+        ctx.globalAlpha = (note.missed ? 0.36 : 1.0) * hFade;
+        ctx.lineWidth = Math.max(1.8, 3.1 * p.scale);
+        ctx.strokeStyle = '#eefcff';
+        ctx.stroke();
+        ctx.restore();
       } else if (note.isHopo) {
         drawConeBody(ctx, cx, p.y, rx * 0.94, ry * 0.94, rx * 0.66, ry * 0.64, lift * 1.05, lightCol, darkCol);
         const capY = p.y - lift * 1.05;
