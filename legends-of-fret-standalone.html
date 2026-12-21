@@ -261,7 +261,8 @@ kbd {
 .screen.active {
   display: flex;
 }
-#screen-game.active {
+#screen-game.active,
+#vscreen-stage.active {
   height: 100vh;
 }
 
@@ -707,7 +708,9 @@ a.amp-btn {
   align-items: center;
 }
 
-#search-input {
+#search-input,
+#vsearch-input,
+.search-input-wrap input[type="text"] {
   width: 100%;
   background: #090707;
   border: 2px solid #45382e;
@@ -720,7 +723,9 @@ a.amp-btn {
   outline: none;
   user-select: text;
 }
-#search-input:focus {
+#search-input:focus,
+#vsearch-input:focus,
+.search-input-wrap input[type="text"]:focus {
   border-color: var(--brass-bright);
 }
 
@@ -823,7 +828,8 @@ a.amp-btn {
   white-space: nowrap;
 }
 
-.preset-chip {
+.preset-chip,
+.sp-quick-chip {
   background: #0f0c0b;
   border: 1px solid #45382e;
   color: var(--paper-aged);
@@ -835,7 +841,10 @@ a.amp-btn {
   white-space: nowrap;
   cursor: pointer;
 }
-.preset-chip:hover, .preset-chip.active {
+.preset-chip:hover,
+.preset-chip.active,
+.sp-quick-chip:hover,
+.sp-quick-chip.active {
   background: var(--brass-gold);
   color: #000;
   border-color: #000;
@@ -1072,7 +1081,9 @@ a.amp-btn {
   outline: 1px solid var(--brass-gold);
   overflow: hidden;
 }
-#insp-art {
+#insp-art,
+#vinsp-art,
+.album-art-frame img {
   width: 100%;
   height: 100%;
   object-fit: cover;
@@ -1270,7 +1281,8 @@ input[type="range"] {
 }
 
 /* ==================== SCREEN 3: ARCADE ROCK GAMEPLAY HUD ==================== */
-#screen-game {
+#screen-game,
+#vscreen-stage {
   position: relative;
   overflow: hidden;
 }
@@ -1825,7 +1837,8 @@ body.sp-active .hud-lyrics .lyr-active {
 }
 
 /* ==================== SCREEN 4: GIG PRESS REVIEW RESULTS ==================== */
-#screen-results {
+#screen-results,
+#vscreen-results {
   align-items: center;
   justify-content: center;
   padding: 20px;
@@ -2472,6 +2485,49 @@ body.sp-active .hud-lyrics .lyr-active {
   background: linear-gradient(90deg, #1db954, #5aff8c);
   transition: width 0.15s ease;
 }
+.spotify-saved-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+  margin-top: 7px;
+  padding: 6px 8px;
+  background: rgba(6, 12, 8, 0.85);
+  border: 1px solid #2d5939;
+}
+.spotify-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  margin-top: 7px;
+}
+.spotify-filter-bar input[type="text"] {
+  flex: 1 1 180px;
+  min-width: 140px;
+  background: #070908;
+  border: 2px solid #35543e;
+  color: var(--paper-bone);
+  font-family: var(--font-poster);
+  font-size: 13px;
+  padding: 6px 10px;
+  letter-spacing: 0.5px;
+  user-select: text;
+}
+.spotify-filter-bar input[type="text"]:focus {
+  outline: none;
+  border-color: #2be866;
+}
+.top-rank-tag {
+  color: #36ff6a;
+  font-weight: 700;
+  margin-right: 4px;
+}
+.lib-tab span {
+  font-family: var(--font-poster);
+  font-size: 12px;
+  opacity: 0.9;
+}
 
 .modal-footer {
   display: flex;
@@ -2705,7 +2761,7 @@ body.sp-active .hud-lyrics .lyr-active {
       <div class="library-left">
         <div class="library-tabs">
           <button id="tab-online" class="lib-tab active">ENCORE VAULT (<span id="online-count-badge">89,000+</span>)</button>
-          <button id="tab-spotify" class="lib-tab">SPOTIFY PLAYLIST</button>
+          <button id="tab-spotify" class="lib-tab">SPOTIFY PLAYLIST <span id="spotify-tab-count"></span></button>
           <button id="tab-builtin" class="lib-tab">HOUSE SETLIST (3)</button>
           <button id="tab-local" class="lib-tab">LOAD LOCAL FILE</button>
         </div>
@@ -2748,12 +2804,23 @@ body.sp-active .hud-lyrics .lyr-active {
               <option value="easy">EASY</option>
             </select>
 
+            <select id="filter-sort" class="gh-select" title="Sort or view Most Downloaded">
+              <option value="newest" selected>NEWEST UPLOADS</option>
+              <option value="popular">MOST DOWNLOADED</option>
+              <option value="official">OFFICIAL GH / RB</option>
+              <option value="artist_asc">ARTIST A-Z</option>
+              <option value="name_asc">TITLE A-Z</option>
+              <option value="year_desc">YEAR: NEWEST</option>
+              <option value="year_asc">YEAR: CLASSIC</option>
+            </select>
+
             <button type="submit" class="gh-stamp-btn">FIND</button>
           </form>
 
           <div class="quick-chips-row">
             <span class="chip-label">BANDS / SETS:</span>
             <button type="button" class="preset-chip active" data-query="" data-field="any">ALL</button>
+            <button type="button" class="preset-chip" data-query="" data-field="any" data-sort="popular">MOST DOWNLOADED</button>
             <button type="button" class="preset-chip" data-query="Guitar Hero" data-field="any">GH CLASSICS</button>
             <button type="button" class="preset-chip" data-query="Through the Fire and Flames" data-field="name">DRAGONFORCE</button>
             <button type="button" class="preset-chip" data-query="Cliffs of Dover" data-field="name">ERIC JOHNSON</button>
@@ -2782,20 +2849,48 @@ body.sp-active .hud-lyrics .lyr-active {
           <div class="spotify-sub-row">
             <div class="quick-chips-row" style="margin:0;">
               <span class="chip-label">TRY PLAYLIST:</span>
-              <button type="button" class="preset-chip spotify-preset-chip" data-sp-url="https://open.spotify.com/playlist/37i9dQZF1DWXRqgorJj26U">ROCK CLASSICS</button>
-              <button type="button" class="preset-chip spotify-preset-chip" data-sp-url="https://open.spotify.com/playlist/37i9dQZF1DX3oM43CtKnRV">00S ROCK ANTHEMS</button>
-              <button type="button" class="preset-chip spotify-preset-chip" data-sp-url="https://open.spotify.com/playlist/37i9dQZF1DXcF6B6QPhFDv">MODERN ROCK</button>
+              <button type="button" class="sp-quick-chip spotify-preset-chip" data-sp-url="https://open.spotify.com/playlist/37i9dQZF1DWXRqgorJj26U">ROCK CLASSICS</button>
+              <button type="button" class="sp-quick-chip spotify-preset-chip" data-sp-url="https://open.spotify.com/playlist/37i9dQZF1DX3oM43CtKnRV">00S ROCK ANTHEMS</button>
+              <button type="button" class="sp-quick-chip spotify-preset-chip" data-sp-url="https://open.spotify.com/playlist/37i9dQZF1DXcF6B6QPhFDv">MODERN ROCK</button>
             </div>
             <button type="button" id="btn-spotify-paste-toggle" class="gh-small-btn">+ PASTE TRACKLIST</button>
           </div>
 
-          <div id="spotify-filter-row" class="spotify-bar-row hidden" style="margin-top:7px;">
+          <div id="spotify-saved-row" class="spotify-saved-row hidden">
+            <span class="chip-label">SAVED SETLIST:</span>
+            <select id="spotify-saved-select" class="gh-select" style="flex:1; min-width:160px;"></select>
+            <span id="spotify-showing-count" class="chip-label"></span>
+            <button type="button" id="btn-spotify-delete" class="gh-small-btn danger" title="Delete saved playlist">DEL</button>
+          </div>
+
+          <div id="spotify-filter-row" class="spotify-filter-bar hidden">
             <input
               type="text"
               id="spotify-filter-input"
-              placeholder="FILTER WITHIN YOUR MATCHED SPOTIFY SETLIST (ARTIST OR SONG)..."
+              placeholder="FILTER SAVED SETLIST (ARTIST OR SONG)..."
               autocomplete="off"
             />
+            <select id="spotify-filter-inst" class="gh-select" title="Filter by instrument">
+              <option value="guitar" selected>GUITAR</option>
+              <option value="bass">BASS</option>
+              <option value="rhythm">RHYTHM</option>
+              <option value="keys">KEYS</option>
+            </select>
+            <select id="spotify-filter-diff" class="gh-select" title="Filter by charted difficulty">
+              <option value="" selected>ANY DIFF</option>
+              <option value="expert">EXPERT</option>
+              <option value="hard">HARD</option>
+              <option value="medium">MEDIUM</option>
+              <option value="easy">EASY</option>
+            </select>
+            <select id="spotify-filter-tier" class="gh-select" title="Filter or sort by song intensity tier">
+              <option value="all" selected>ALL TIERS</option>
+              <option value="sort_easy">EASIEST FIRST</option>
+              <option value="sort_hard">HARDEST FIRST</option>
+              <option value="chill">TIER 0-2 (EASY)</option>
+              <option value="mid">TIER 3-4 (MID)</option>
+              <option value="shred">TIER 5-6+ (HARD)</option>
+            </select>
           </div>
 
           <div id="spotify-paste-wrap" class="spotify-paste-drawer hidden">
@@ -6224,12 +6319,14 @@ ${easyLines.join('\n')}
 
   /**
    * Search Chorus Encore online Clone Hero / Rock Band database
-   * Supports selectable searchField ('any'|'artist'|'artist_exact'|'name'|'album'|'charter')
+   * Supports selectable searchField ('any'|'artist'|'artist_exact'|'name'|'album'|'charter'),
+   * sortMode ('newest'|'popular'|'official'|'artist_asc'|'name_asc'|'year_desc'|'year_asc'),
    * and vocalsOnly=true using /search/advanced (10,600+ real pitched SingStar/RB vocal charts!)
    */
   async function searchOnlineSongs({
     query = '',
     searchField = 'any',
+    sortMode = 'newest',
     page = 1,
     instrument = 'guitar',
     difficulty = '',
@@ -6238,11 +6335,59 @@ ${easyLines.join('\n')}
     const cleanQ = query.trim();
     const safePage = Math.max(1, Number(page) || 1);
 
+    // 1. Most Downloaded / Top 100 All-Time Hall of Fame mode
+    if (sortMode === 'popular') {
+      return await fetchPopularHitsPage({
+        query: cleanQ,
+        searchField,
+        page: safePage,
+        instrument,
+        difficulty,
+        vocalsOnly
+      });
+    }
+
+    const SORT_MAP = {
+      artist_asc: { type: 'artist', direction: 'asc' },
+      name_asc: { type: 'name', direction: 'asc' },
+      year_desc: { type: 'year', direction: 'desc' },
+      year_asc: { type: 'year', direction: 'asc' }
+    };
+    const sortObj = SORT_MAP[sortMode] || null;
+
     let rawList = [];
     let foundCount = 0;
 
-    // Field-scoped advanced search (e.g. Artist Only, Exact Artist, Song Title, Album, Charter)
-    if (cleanQ && searchField && searchField !== 'any') {
+    // 2. Official GH / Rock Band Charter Mode (Neversoft / Harmonix)
+    if (sortMode === 'official') {
+      const advBody = {
+        page: safePage,
+        charter: { value: vocalsOnly ? 'Harmonix' : 'Neversoft', exact: false, exclude: false }
+      };
+      if (vocalsOnly) {
+        advBody.hasVocals = true;
+      } else {
+        if (instrument) advBody.instrument = instrument;
+        if (difficulty) advBody.difficulty = difficulty;
+      }
+      if (cleanQ) {
+        const isExact = searchField === 'artist_exact';
+        const targetKey = (!searchField || searchField === 'any') ? 'name' : (isExact ? 'artist' : searchField);
+        advBody[targetKey] = { value: cleanQ, exact: isExact, exclude: false };
+      }
+      if (sortObj) advBody.sort = sortObj;
+
+      const resp = await fetch(`${ENCORE_API}/search/advanced`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(advBody)
+      });
+      if (!resp.ok) throw new Error(`Chorus Encore official search HTTP ${resp.status}`);
+      const json = await resp.json();
+      rawList = Array.isArray(json.data) ? json.data : [];
+      foundCount = json.found || rawList.length;
+    } else if (cleanQ && searchField && searchField !== 'any') {
+      // Field-scoped advanced search (e.g. Artist Only, Exact Artist, Song Title, Album, Charter)
       const advBody = { page: safePage };
       if (vocalsOnly) {
         advBody.hasVocals = true;
@@ -6254,6 +6399,7 @@ ${easyLines.join('\n')}
       const isExact = searchField === 'artist_exact';
       const targetKey = isExact ? 'artist' : searchField; // 'artist' | 'name' | 'album' | 'charter'
       advBody[targetKey] = { value: cleanQ, exact: isExact, exclude: false };
+      if (sortObj) advBody.sort = sortObj;
 
       const resp = await fetch(`${ENCORE_API}/search/advanced`, {
         method: 'POST',
@@ -6265,8 +6411,8 @@ ${easyLines.join('\n')}
       rawList = Array.isArray(json.data) ? json.data : [];
       foundCount = json.found || rawList.length;
 
-      // Sort exact artist name matches to the top when searching non-exact Artist
-      if (targetKey === 'artist' && !isExact) {
+      // Sort exact artist name matches to the top when searching non-exact Artist without explicit sort
+      if (targetKey === 'artist' && !isExact && !sortObj) {
         const lowerQ = cleanQ.toLowerCase();
         rawList.sort((a, b) => {
           const aEx = stripRichTags(a.artist).toLowerCase() === lowerQ ? 0 : 1;
@@ -6276,10 +6422,12 @@ ${easyLines.join('\n')}
       }
     } else if (vocalsOnly) {
       if (!cleanQ) {
+        const advBody = { hasVocals: true, page: safePage };
+        if (sortObj) advBody.sort = sortObj;
         const resp = await fetch(`${ENCORE_API}/search/advanced`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ hasVocals: true, page: safePage })
+          body: JSON.stringify(advBody)
         });
         if (!resp.ok) throw new Error(`Chorus Encore vocal search HTTP ${resp.status}`);
         const json = await resp.json();
@@ -6287,21 +6435,29 @@ ${easyLines.join('\n')}
         foundCount = json.found || rawList.length;
       } else {
         // Search across standard full-text + advanced name/artist with hasVocals:true in parallel!
+        const bStd = { search: cleanQ, page: safePage };
+        const bName = { name: { value: cleanQ, exact: false, exclude: false }, hasVocals: true, page: safePage };
+        const bArt = { artist: { value: cleanQ, exact: false, exclude: false }, hasVocals: true, page: safePage };
+        if (sortObj) {
+          bStd.sort = sortObj;
+          bName.sort = sortObj;
+          bArt.sort = sortObj;
+        }
         const [rStd, rName, rArt] = await Promise.all([
           fetch(`${ENCORE_API}/search`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ search: cleanQ, page: safePage })
+            body: JSON.stringify(bStd)
           }).then((r) => (r.ok ? r.json() : { data: [] })).catch(() => ({ data: [] })),
           fetch(`${ENCORE_API}/search/advanced`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ name: { value: cleanQ, exact: false, exclude: false }, hasVocals: true, page: safePage })
+            body: JSON.stringify(bName)
           }).then((r) => (r.ok ? r.json() : { data: [] })).catch(() => ({ data: [] })),
           fetch(`${ENCORE_API}/search/advanced`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ artist: { value: cleanQ, exact: false, exclude: false }, hasVocals: true, page: safePage })
+            body: JSON.stringify(bArt)
           }).then((r) => (r.ok ? r.json() : { data: [] })).catch(() => ({ data: [] }))
         ]);
 
@@ -6334,6 +6490,7 @@ ${easyLines.join('\n')}
       };
       if (instrument) body.instrument = instrument;
       if (difficulty) body.difficulty = difficulty;
+      if (sortObj) body.sort = sortObj;
 
       const resp = await fetch(`${ENCORE_API}/search`, {
         method: 'POST',
@@ -6352,40 +6509,7 @@ ${easyLines.join('\n')}
 
     const songs = rawList
       .filter((item) => item && item.md5)
-      .map((item) => {
-        const cleanName = stripRichTags(item.name) || 'Untitled Track';
-        const cleanArtist = stripRichTags(item.artist) || 'Unknown Artist';
-        const cleanCharter = stripRichTags(item.charter) || 'Unknown Charter';
-        const cleanAlbum = stripRichTags(item.album) || '—';
-        return {
-          id: item.md5,
-          md5: item.md5,
-          source: 'online',
-          name: cleanName,
-          artist: cleanArtist,
-          album: cleanAlbum,
-          charter: cleanCharter,
-          year: stripRichTags(item.year) || '—',
-          genre: stripRichTags(item.genre) || 'Rock',
-          songLengthMs: item.song_length || item.notesData?.effectiveLength || 0,
-          lengthFormatted: formatDurationMs(item.song_length || item.notesData?.effectiveLength || 0),
-          albumArtUrl: item.albumArtMd5
-            ? `${ENCORE_FILES}/${item.albumArtMd5}.jpg`
-            : makeFallbackArt(cleanName, cleanArtist),
-          fallbackArtUrl: makeFallbackArt(cleanName, cleanArtist),
-          diffGuitar: item.diff_guitar,
-          diffBass: item.diff_bass,
-          diffRhythm: item.diff_rhythm,
-          diffKeys: item.diff_keys,
-          diffGuitarCoop: item.diff_guitar_coop,
-          delayMs: Number(item.delay || item.chart_offset * 1000 || 0),
-          hopoFrequency: Number(item.hopo_frequency || 0),
-          eighthNoteHopo: Boolean(item.eighthnote_hopo),
-          sustainCutoffThreshold: Number(item.sustain_cutoff_threshold ?? -1),
-          chordSnapThreshold: Number(item.chord_snap_threshold || 0),
-          notesData: item.notesData || null
-        };
-      });
+      .map(mapRawEncoreItem);
 
     return {
       found: foundCount || songs.length,
@@ -7538,6 +7662,9 @@ ${easyLines.join('\n')}
 
       let rank = exactTitle ? 10 : 4;
       if (aNorm && itArt === aNorm) rank += 5;
+      // Prefer studio original versions over (Live) / (Acoustic) / (Instrumental) unless query asked for them
+      if (/\blive\b/.test(itTitle) && !/\blive\b/.test(tNorm)) rank -= 4;
+      if (/\b(acoustic|instrumental|karaoke|cover|8 bit|midi)\b/.test(itTitle) && !/\b(acoustic|instrumental|karaoke|cover)\b/.test(tNorm)) rank -= 3;
       if (vocalsOnly) {
         if (it.notesData?.hasVocals) rank += 5;
       } else {
@@ -7684,8 +7811,348 @@ ${easyLines.join('\n')}
     return { matched, unmatched, total };
   }
 
+  /* ==================== COMPACT SONG SERIALIZER & HYDRATOR ==================== */
+
+  function compactSerializeSong(song) {
+    if (!song || !song.md5) return null;
+    let artMd5 = '';
+    const artUrl = String(song.albumArtUrl || '');
+    const m = artUrl.match(/^https:\/\/files\.enchor\.us\/([a-f0-9]+)\.jpg$/i);
+    if (m) artMd5 = m[1];
+
+    let nd = null;
+    if (song.notesData) {
+      const rawNd = song.notesData;
+      nd = {
+        hv: rawNd.hasVocals ? 1 : 0,
+        hl: rawNd.hasLyrics ? 1 : 0,
+        ht: rawNd.hasTapNotes ? 1 : 0,
+        ho: rawNd.hasOpenNotes ? 1 : 0,
+        hs: rawNd.hasSoloSections ? 1 : 0,
+        nc: Array.isArray(rawNd.noteCounts)
+          ? rawNd.noteCounts
+              .filter((x) => x && x.count > 0 && (x.instrument === 'guitar' || x.instrument === 'bass' || x.instrument === 'rhythm' || x.instrument === 'keys' || x.instrument === 'guitarcoop'))
+              .map((x) => [x.instrument, x.difficulty, x.count])
+          : [],
+        nps: Array.isArray(rawNd.maxNps)
+          ? rawNd.maxNps
+              .filter((x) => x && (x.instrument === 'guitar' || x.instrument === 'bass' || x.instrument === 'rhythm' || x.instrument === 'keys'))
+              .map((x) => [x.instrument, Math.round((x.nps || 0) * 10) / 10])
+          : []
+      };
+    }
+
+    return {
+      m: song.md5,
+      n: song.name,
+      a: song.artist,
+      al: song.album || '—',
+      c: song.charter || 'Custom',
+      y: song.year || '—',
+      g: song.genre || 'Rock',
+      ms: song.songLengthMs || 0,
+      art: artMd5,
+      dg: song.diffGuitar,
+      db: song.diffBass,
+      dr: song.diffRhythm,
+      dk: song.diffKeys,
+      dc: song.diffGuitarCoop,
+      dl: song.delayMs || 0,
+      hf: song.hopoFrequency || 0,
+      eh: song.eighthNoteHopo ? 1 : 0,
+      sc: song.sustainCutoffThreshold ?? -1,
+      cs: song.chordSnapThreshold || 0,
+      pr: song.popularRank || 0,
+      nd
+    };
+  }
+
+  function hydrateCompactSong(raw) {
+    if (!raw) return null;
+    // Legacy v1 full object backward-compatibility
+    if (raw.md5 && raw.name) {
+      const fb = raw.fallbackArtUrl || makeFallbackArt(raw.name, raw.artist || 'Unknown Artist');
+      return {
+        ...raw,
+        id: raw.id || raw.md5,
+        source: raw.source || 'online',
+        fallbackArtUrl: fb,
+        albumArtUrl: raw.albumArtUrl || fb,
+        lengthFormatted: raw.lengthFormatted || formatDurationMs(raw.songLengthMs || 0)
+      };
+    }
+    if (!raw.m || !raw.n) return null;
+    const fb = makeFallbackArt(raw.n, raw.a || 'Unknown Artist');
+    const notesData = raw.nd
+      ? {
+          hasVocals: Boolean(raw.nd.hv),
+          hasLyrics: Boolean(raw.nd.hl),
+          hasTapNotes: Boolean(raw.nd.ht),
+          hasOpenNotes: Boolean(raw.nd.ho),
+          hasSoloSections: Boolean(raw.nd.hs),
+          noteCounts: (raw.nd.nc || []).map(([instrument, difficulty, count]) => ({
+            instrument,
+            difficulty,
+            count
+          })),
+          maxNps: (raw.nd.nps || []).map(([instrument, nps]) => ({
+            instrument,
+            nps
+          }))
+        }
+      : null;
+
+    const obj = {
+      id: raw.m,
+      md5: raw.m,
+      source: 'online',
+      name: raw.n,
+      artist: raw.a || 'Unknown Artist',
+      album: raw.al || '—',
+      charter: raw.c || 'Custom',
+      year: raw.y || '—',
+      genre: raw.g || 'Rock',
+      songLengthMs: raw.ms || 0,
+      lengthFormatted: formatDurationMs(raw.ms || 0),
+      albumArtUrl: raw.art ? `${ENCORE_FILES}/${raw.art}.jpg` : fb,
+      fallbackArtUrl: fb,
+      diffGuitar: raw.dg,
+      diffBass: raw.db,
+      diffRhythm: raw.dr,
+      diffKeys: raw.dk,
+      diffGuitarCoop: raw.dc,
+      delayMs: raw.dl || 0,
+      hopoFrequency: raw.hf || 0,
+      eighthNoteHopo: Boolean(raw.eh),
+      sustainCutoffThreshold: raw.sc ?? -1,
+      chordSnapThreshold: raw.cs || 0,
+      notesData
+    };
+    if (raw.pr > 0) obj.popularRank = raw.pr;
+    return obj;
+  }
+
+  /* ==================== ALL-TIME MOST DOWNLOADED TOP 100 CATALOG ==================== */
+
+  const TOP_100_POPULAR_TRACKS = [
+    // Page 1 (#1 - #25)
+    { artist: 'DragonForce', title: 'Through the Fire and Flames' },
+    { artist: 'Metallica', title: 'Master of Puppets' },
+    { artist: 'Nirvana', title: 'Smells Like Teen Spirit' },
+    { artist: 'Linkin Park', title: 'In the End' },
+    { artist: 'Queen', title: 'Bohemian Rhapsody' },
+    { artist: 'Guns N\' Roses', title: 'Sweet Child O\' Mine' },
+    { artist: 'Radiohead', title: 'Creep' },
+    { artist: 'The Killers', title: 'Mr. Brightside' },
+    { artist: 'My Chemical Romance', title: 'Welcome to the Black Parade' },
+    { artist: 'System of a Down', title: 'Chop Suey!' },
+    { artist: 'Evanescence', title: 'Bring Me To Life' },
+    { artist: 'Foo Fighters', title: 'Everlong' },
+    { artist: 'Linkin Park', title: 'Numb' },
+    { artist: 'Muse', title: 'Knights of Cydonia' },
+    { artist: 'Paramore', title: 'Misery Business' },
+    { artist: 'Green Day', title: 'American Idiot' },
+    { artist: 'Metallica', title: 'Enter Sandman' },
+    { artist: 'Lynyrd Skynyrd', title: 'Free Bird' },
+    { artist: 'Eagles', title: 'Hotel California' },
+    { artist: 'Deftones', title: 'My Own Summer (Shove It)' },
+    { artist: 'Gorillaz', title: 'Feel Good Inc.' },
+    { artist: 'The White Stripes', title: 'Seven Nation Army' },
+    { artist: 'Muse', title: 'Hysteria' },
+    { artist: 'Rage Against the Machine', title: 'Killing in the Name' },
+    { artist: 'blink-182', title: 'All the Small Things' },
+    // Page 2 (#26 - #50)
+    { artist: 'Metallica', title: 'One' },
+    { artist: 'System of a Down', title: 'Toxicity' },
+    { artist: 'Green Day', title: 'Basket Case' },
+    { artist: 'Deftones', title: 'Change (In the House of Flies)' },
+    { artist: 'Deftones', title: 'Be Quiet and Drive (Far Away)' },
+    { artist: 'The Strokes', title: 'Reptilia' },
+    { artist: 'The Strokes', title: 'The Adults Are Talking' },
+    { artist: 'Arctic Monkeys', title: 'Do I Wanna Know?' },
+    { artist: 'Queen', title: 'Don\'t Stop Me Now' },
+    { artist: 'Bon Jovi', title: 'Livin\' on a Prayer' },
+    { artist: 'Oasis', title: 'Wonderwall' },
+    { artist: 'The Cranberries', title: 'Zombie' },
+    { artist: 'Black Sabbath', title: 'Paranoid' },
+    { artist: 'Black Sabbath', title: 'Iron Man' },
+    { artist: 'Ozzy Osbourne', title: 'Crazy Train' },
+    { artist: 'Eric Johnson', title: 'Cliffs of Dover' },
+    { artist: 'Kansas', title: 'Carry On Wayward Son' },
+    { artist: 'Blue Oyster Cult', title: '(Don\'t Fear) The Reaper' },
+    { artist: 'Heart', title: 'Barracuda' },
+    { artist: 'AC/DC', title: 'Back in Black' },
+    { artist: 'AC/DC', title: 'Thunderstruck' },
+    { artist: 'Iron Maiden', title: 'The Trooper' },
+    { artist: 'Megadeth', title: 'Symphony of Destruction' },
+    { artist: 'Avenged Sevenfold', title: 'Afterlife' },
+    { artist: 'Linkin Park', title: 'Faint' },
+    // Page 3 (#51 - #75)
+    { artist: 'Linkin Park', title: 'Crawling' },
+    { artist: 'Nirvana', title: 'Come As You Are' },
+    { artist: 'Nirvana', title: 'Heart-Shaped Box' },
+    { artist: 'Radiohead', title: 'Karma Police' },
+    { artist: 'Radiohead', title: 'No Surprises' },
+    { artist: 'Sum 41', title: 'Fat Lip' },
+    { artist: 'Sum 41', title: 'In Too Deep' },
+    { artist: 'Jimmy Eat World', title: 'The Middle' },
+    { artist: 'Fall Out Boy', title: 'Sugar, We\'re Goin Down' },
+    { artist: 'My Chemical Romance', title: 'Helena' },
+    { artist: 'My Chemical Romance', title: 'Teenagers' },
+    { artist: 'Paramore', title: 'Decode' },
+    { artist: 'Green Day', title: 'Boulevard of Broken Dreams' },
+    { artist: 'blink-182', title: 'What\'s My Age Again?' },
+    { artist: 'System of a Down', title: 'Aerials' },
+    { artist: 'System of a Down', title: 'B.Y.O.B.' },
+    { artist: 'Korn', title: 'Freak on a Leash' },
+    { artist: 'Slipknot', title: 'Duality' },
+    { artist: 'Slipknot', title: 'Before I Forget' },
+    { artist: 'Pierce the Veil', title: 'King For A Day' },
+    { artist: 'bôa', title: 'Duvet' },
+    { artist: 'Pixies', title: 'Where Is My Mind?' },
+    { artist: 'The Smashing Pumpkins', title: '1979' },
+    { artist: 'The Cure', title: 'Boys Don\'t Cry' },
+    { artist: 'Deftones', title: 'Sextape' },
+    // Page 4 (#76 - #100)
+    { artist: 'TV Girl', title: 'Not Allowed' },
+    { artist: 'Eyedress', title: 'Jealous' },
+    { artist: 'The Smiths', title: 'There Is a Light That Never Goes Out' },
+    { artist: 'The Killers', title: 'Somebody Told Me' },
+    { artist: 'Arctic Monkeys', title: 'R U Mine?' },
+    { artist: 'Arctic Monkeys', title: '505' },
+    { artist: 'Muse', title: 'Supermassive Black Hole' },
+    { artist: 'Muse', title: 'Plug In Baby' },
+    { artist: 'Foo Fighters', title: 'The Pretender' },
+    { artist: 'Red Hot Chili Peppers', title: 'Californication' },
+    { artist: 'Red Hot Chili Peppers', title: 'Under the Bridge' },
+    { artist: 'Red Hot Chili Peppers', title: 'Can\'t Stop' },
+    { artist: 'Weezer', title: 'Buddy Holly' },
+    { artist: 'Weezer', title: 'Say It Ain\'t So' },
+    { artist: 'Franz Ferdinand', title: 'Take Me Out' },
+    { artist: 'Journey', title: 'Don\'t Stop Believin\'' },
+    { artist: 'Toto', title: 'Africa' },
+    { artist: 'Survivor', title: 'Eye of the Tiger' },
+    { artist: 'Michael Jackson', title: 'Beat It' },
+    { artist: 'Fleetwood Mac', title: 'The Chain' },
+    { artist: 'Creedence Clearwater Revival', title: 'Fortunate Son' },
+    { artist: 'Led Zeppelin', title: 'Stairway to Heaven' },
+    { artist: 'Pink Floyd', title: 'Comfortably Numb' },
+    { artist: 'Sleep Token', title: 'The Summoning' },
+    { artist: 'Linkin Park', title: 'What I\'ve Done' }
+  ];
+
+  const popularHitsMemCache = new Map();
+
+  async function fetchPopularHitsPage({
+    query = '',
+    searchField = 'any',
+    page = 1,
+    instrument = 'guitar',
+    difficulty = '',
+    vocalsOnly = false
+  } = {}) {
+    const cleanQ = String(query || '').trim().toLowerCase();
+    const safePage = Math.max(1, Number(page) || 1);
+    const indexed = TOP_100_POPULAR_TRACKS.map((tr, i) => ({ ...tr, rank: i + 1 }));
+
+    const filteredCatalog = cleanQ
+      ? indexed.filter((tr) => {
+          const tLow = tr.title.toLowerCase();
+          const aLow = tr.artist.toLowerCase();
+          if (searchField === 'artist') return aLow.includes(cleanQ);
+          if (searchField === 'artist_exact') return aLow === cleanQ;
+          if (searchField === 'name') return tLow.includes(cleanQ);
+          return tLow.includes(cleanQ) || aLow.includes(cleanQ);
+        })
+      : indexed;
+
+    const PAGE_SIZE = 25;
+    const start = (safePage - 1) * PAGE_SIZE;
+    const pageSlice = filteredCatalog.slice(start, start + PAGE_SIZE);
+    if (!pageSlice.length) {
+      return { found: filteredCatalog.length, outOf: TOP_100_POPULAR_TRACKS.length, page: safePage, songs: [] };
+    }
+
+    const cacheKey = `pop_v1_${vocalsOnly ? 'voc' : instrument}_${difficulty || 'any'}_${searchField}_${cleanQ}_p${safePage}`;
+    if (popularHitsMemCache.has(cacheKey)) {
+      return {
+        found: filteredCatalog.length,
+        outOf: TOP_100_POPULAR_TRACKS.length,
+        page: safePage,
+        songs: popularHitsMemCache.get(cacheKey)
+      };
+    }
+
+    try {
+      if (typeof sessionStorage !== 'undefined') {
+        const raw = sessionStorage.getItem(cacheKey);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed) && parsed.length) {
+            const hydrated = parsed.map(hydrateCompactSong).filter(Boolean);
+            if (hydrated.length) {
+              popularHitsMemCache.set(cacheKey, hydrated);
+              return {
+                found: filteredCatalog.length,
+                outOf: TOP_100_POPULAR_TRACKS.length,
+                page: safePage,
+                songs: hydrated
+              };
+            }
+          }
+        }
+      }
+    } catch (_) {}
+
+    const { matched } = await matchPlaylistToEncore(pageSlice, { vocalsOnly, instrument });
+
+    // Re-attach global Top 100 rank & sort strictly by rank order
+    const ranked = [];
+    for (const song of matched) {
+      const sTitle = normalizeSongCompare(song.name);
+      const sArt = normalizeSongCompare(song.artist);
+      let bestRank = 999;
+      for (const item of pageSlice) {
+        const iTitle = normalizeSongCompare(cleanSpotifyTrackTitle(item.title));
+        const iArt = normalizeSongCompare(cleanSpotifyArtist(item.artist));
+        if (
+          (sTitle === iTitle || (iTitle.length >= 4 && sTitle.includes(iTitle)) || (sTitle.length >= 4 && iTitle.includes(sTitle))) &&
+          (!iArt || sArt.includes(iArt) || iArt.includes(sArt))
+        ) {
+          bestRank = Math.min(bestRank, item.rank);
+        }
+      }
+      if (difficulty && !vocalsOnly) {
+        const ncs = song.notesData?.noteCounts || [];
+        if (ncs.length > 0 && !ncs.some((nc) => nc.instrument === instrument && nc.difficulty === difficulty && nc.count > 0)) {
+          continue;
+        }
+      }
+      song.popularRank = bestRank < 999 ? bestRank : (start + ranked.length + 1);
+      ranked.push(song);
+    }
+
+    ranked.sort((a, b) => (a.popularRank || 999) - (b.popularRank || 999));
+    popularHitsMemCache.set(cacheKey, ranked);
+    try {
+      if (typeof sessionStorage !== 'undefined' && ranked.length) {
+        sessionStorage.setItem(cacheKey, JSON.stringify(ranked.map(compactSerializeSong).filter(Boolean)));
+      }
+    } catch (_) {}
+
+    return {
+      found: filteredCatalog.length,
+      outOf: TOP_100_POPULAR_TRACKS.length,
+      page: safePage,
+      songs: ranked
+    };
+  }
+
   window.SngLoader = {
     searchOnlineSongs,
+    fetchPopularHitsPage,
+    compactSerializeSong,
+    hydrateCompactSong,
     loadOnlineSongPackage,
     fetchUltraStarOpenSongs,
     loadUltraStarGithubSong,
@@ -10968,6 +11435,7 @@ ${easyLines.join('\n')}
   const SETTINGS_KEY = 'webhero_settings_v3';
   const SCORES_KEY = 'webhero_scores_v1';
   const SPOTIFY_CACHE_KEY = 'webhero_spotify_fret_v1';
+  const SPOTIFY_LIB_KEY = 'webhero_spotify_library_v2';
 
   const settings = {
     audioOffsetMs: 0,
@@ -10992,7 +11460,10 @@ ${easyLines.join('\n')}
   let activeTab = 'online'; // 'online' | 'spotify' | 'builtin' | 'local'
   let currentQuery = '';
   let currentPage = 1;
+  let onlineReqSeq = 0;
   let currentSongs = [];
+  let savedSpotifyPlaylists = []; // [{ id, title, url, songs }]
+  let activeSpotifyId = '';
   let spotifySongs = [];
   let spotifyPlaylistTitle = '';
   let spotifyAbort = null;
@@ -11028,15 +11499,111 @@ ${easyLines.join('\n')}
     } catch (_) {}
 
     try {
-      const rawSp = localStorage.getItem(SPOTIFY_CACHE_KEY);
-      if (rawSp) {
-        const sp = JSON.parse(rawSp);
-        if (Array.isArray(sp?.songs)) {
-          spotifySongs = sp.songs;
-          spotifyPlaylistTitle = sp.title || 'Saved Spotify Setlist';
+      const rawLib = localStorage.getItem(SPOTIFY_LIB_KEY);
+      if (rawLib) {
+        const parsed = JSON.parse(rawLib);
+        if (Array.isArray(parsed?.playlists)) {
+          savedSpotifyPlaylists = parsed.playlists
+            .filter((p) => p && Array.isArray(p.songs))
+            .map((p) => ({
+              id: p.id || ('pl_' + Math.random().toString(36).slice(2, 8)),
+              title: p.title || 'Saved Spotify Setlist',
+              url: p.url || '',
+              songs: p.songs.map((s) => window.SngLoader.hydrateCompactSong(s)).filter(Boolean)
+            }));
+          activeSpotifyId = parsed.activeId || savedSpotifyPlaylists[0]?.id || '';
+        }
+      } else {
+        // Migrate legacy v1 single-playlist cache cleanly
+        const rawSp = localStorage.getItem(SPOTIFY_CACHE_KEY);
+        if (rawSp) {
+          const sp = JSON.parse(rawSp);
+          if (Array.isArray(sp?.songs) && sp.songs.length) {
+            const hyd = sp.songs.map((s) => window.SngLoader.hydrateCompactSong(s)).filter(Boolean);
+            const migId = 'migrated_v1';
+            savedSpotifyPlaylists = [{
+              id: migId,
+              title: sp.title || 'Saved Spotify Setlist',
+              url: '',
+              songs: hyd
+            }];
+            activeSpotifyId = migId;
+            saveSpotifyLibrary();
+          }
         }
       }
+      const activePl = savedSpotifyPlaylists.find((p) => p.id === activeSpotifyId) || savedSpotifyPlaylists[0];
+      if (activePl) {
+        activeSpotifyId = activePl.id;
+        spotifySongs = activePl.songs;
+        spotifyPlaylistTitle = activePl.title;
+      }
     } catch (_) {}
+  }
+
+  function saveSpotifyLibrary() {
+    try {
+      const compactPlaylists = savedSpotifyPlaylists.slice(0, 8).map((p) => ({
+        id: p.id,
+        title: p.title,
+        url: p.url || '',
+        songs: (p.songs || []).slice(0, 1500).map((s) => window.SngLoader.compactSerializeSong(s)).filter(Boolean)
+      }));
+      localStorage.setItem(SPOTIFY_LIB_KEY, JSON.stringify({
+        activeId: activeSpotifyId,
+        playlists: compactPlaylists
+      }));
+    } catch (err) {
+      console.warn('Could not persist Spotify library:', err);
+    }
+  }
+
+  function makeSpotifyPlaylistId(rawInput, title) {
+    const m = String(rawInput || '').match(/(?:playlist|album)[/:]([A-Za-z0-9]+)/i);
+    if (m) return 'sp_' + m[1];
+    const clean = String(title || 'custom').toLowerCase().replace(/[^a-z0-9]+/g, '_').slice(0, 32);
+    return 'txt_' + (clean || 'custom');
+  }
+
+  function upsertSpotifyPlaylist(id, title, url, songs) {
+    const existingIdx = savedSpotifyPlaylists.findIndex((p) => p.id === id);
+    const entry = { id, title: title || 'Spotify Setlist', url: url || '', songs };
+    if (existingIdx >= 0) {
+      savedSpotifyPlaylists.splice(existingIdx, 1);
+    }
+    savedSpotifyPlaylists.unshift(entry);
+    if (savedSpotifyPlaylists.length > 8) savedSpotifyPlaylists.length = 8;
+    activeSpotifyId = id;
+    saveSpotifyLibrary();
+  }
+
+  function syncSpotifyMetaUI() {
+    const tabCnt = document.getElementById('spotify-tab-count');
+    if (tabCnt) tabCnt.textContent = spotifySongs.length > 0 ? `(${spotifySongs.length})` : '';
+
+    const savedRow = document.getElementById('spotify-saved-row');
+    const savedSel = document.getElementById('spotify-saved-select');
+    const filterBox = document.getElementById('spotify-filter-row');
+
+    if (savedRow && savedSel) {
+      savedRow.classList.toggle('hidden', savedSpotifyPlaylists.length === 0);
+      savedSel.innerHTML = savedSpotifyPlaylists
+        .map((p) => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.title.toUpperCase())} (${p.songs.length} CHARTS)</option>`)
+        .join('');
+      if (activeSpotifyId && savedSpotifyPlaylists.some((p) => p.id === activeSpotifyId)) {
+        savedSel.value = activeSpotifyId;
+      }
+    }
+
+    if (filterBox) {
+      filterBox.classList.toggle('hidden', spotifySongs.length === 0);
+    }
+
+    const activePl = savedSpotifyPlaylists.find((p) => p.id === activeSpotifyId);
+    const urlIn = document.getElementById('spotify-url-input');
+    if (urlIn && activePl?.url && !urlIn.value.trim()) {
+      urlIn.value = activePl.url;
+    }
   }
 
   function saveSettings() {
@@ -11124,17 +11691,20 @@ ${easyLines.join('\n')}
       fetchOnlinePage(currentPage);
     } else if (tab === 'spotify') {
       const st = document.getElementById('song-list-status');
-      const filterBox = document.getElementById('spotify-filter-row');
+      syncSpotifyMetaUI();
       currentSongs = getFilteredSpotifySongs();
       renderSongList(currentSongs);
       if (spotifySongs.length) {
-        if (filterBox) filterBox.classList.remove('hidden');
-        st.classList.add('hidden');
-        if (!selectedSong || !currentSongs.some((s) => s.id === selectedSong.id)) {
-          if (currentSongs[0]) selectSongItem(currentSongs[0]);
+        if (!currentSongs.length) {
+          st.textContent = 'NO SONGS IN THIS PLAYLIST MATCHED THAT DIFFICULTY FILTER — TRY "ANY DIFF" OR "ALL TIERS".';
+          st.classList.remove('hidden');
+        } else {
+          st.classList.add('hidden');
+          if (!selectedSong || !currentSongs.some((s) => s.id === selectedSong.id)) {
+            if (currentSongs[0]) selectSongItem(currentSongs[0]);
+          }
         }
       } else {
-        if (filterBox) filterBox.classList.add('hidden');
         st.textContent = 'PASTE ANY PUBLIC SPOTIFY PLAYLIST LINK ABOVE (EVEN 1,000+ SONG PLAYLISTS!) — MATCHES ALL TRACKS WITH ZERO DOWNLOAD UNTIL YOU PRESS HIT THE STAGE.';
         st.classList.remove('hidden');
       }
@@ -11158,32 +11728,45 @@ ${easyLines.join('\n')}
 
   async function fetchOnlinePage(page = 1) {
     currentPage = Math.max(1, page);
+    const reqId = ++onlineReqSeq;
     const listEl = document.getElementById('song-list');
     const statusEl = document.getElementById('song-list-status');
     const searchField = document.getElementById('filter-field')?.value || 'any';
+    const sortMode = document.getElementById('filter-sort')?.value || 'newest';
     const instrument = document.getElementById('filter-instrument').value;
     const difficulty = document.getElementById('filter-difficulty').value;
 
     listEl.innerHTML = '';
-    statusEl.textContent = 'LOADING SETLIST FROM CHORUS ENCORE...';
+    statusEl.textContent = sortMode === 'popular'
+      ? 'LOADING MOST DOWNLOADED HALL-OF-FAME CHARTS...'
+      : 'LOADING SETLIST FROM CHORUS ENCORE...';
     statusEl.classList.remove('hidden');
 
     try {
       const res = await window.SngLoader.searchOnlineSongs({
         query: currentQuery,
         searchField,
+        sortMode,
         page: currentPage,
         instrument,
         difficulty
       });
 
-      const badge = document.getElementById('online-count-badge');
-      if (badge && res.found) badge.textContent = Number(res.found).toLocaleString();
+      // Prevent late-resolving responses from overwriting another tab!
+      if (activeTab !== 'online' || reqId !== onlineReqSeq) return;
 
+      const badge = document.getElementById('online-count-badge');
+      if (badge && sortMode !== 'popular' && !currentQuery && res.found) {
+        badge.textContent = Number(res.found).toLocaleString();
+      }
+
+      const labelTag = sortMode === 'popular' ? 'TOP 100 HITS' : 'CHARTS';
       document.getElementById('lbl-page-info').textContent =
-        `PAGE ${currentPage} // ${Number(res.found || 0).toLocaleString()} CHARTS`;
+        `PAGE ${currentPage} // ${Number(res.found || 0).toLocaleString()} ${labelTag}`;
       document.getElementById('btn-prev-page').disabled = currentPage <= 1;
-      document.getElementById('btn-next-page').disabled = res.songs.length === 0;
+      document.getElementById('btn-next-page').disabled = sortMode === 'popular'
+        ? (currentPage * 25 >= Number(res.found || 0))
+        : res.songs.length === 0;
 
       currentSongs = res.songs;
       if (!currentSongs.length) {
@@ -11201,6 +11784,7 @@ ${easyLines.join('\n')}
         highlightSelectedRow();
       }
     } catch (err) {
+      if (activeTab !== 'online' || reqId !== onlineReqSeq) return;
       console.error(err);
       statusEl.innerHTML = `COULD NOT REACH CHORUS ENCORE (<code>api.enchor.us</code>): ${escapeHtml(err.message)}.<br/>SWITCH TO THE <strong>HOUSE SETLIST</strong> TAB TO PLAY OFFLINE.`;
     }
@@ -11221,10 +11805,12 @@ ${easyLines.join('\n')}
     const metaDiv = document.createElement('div');
     metaDiv.className = 'song-main-meta';
     const maxNps = getSongMaxNps(song);
+    const rankHtml = song.popularRank ? `<span class="top-rank-tag">TOP #${song.popularRank}</span>` : '';
     metaDiv.innerHTML = `
       <div class="song-row-title">${escapeHtml(song.name)}</div>
       <div class="song-row-artist">${escapeHtml(song.artist)}</div>
       <div class="song-row-sub">
+        ${rankHtml}
         <span>CHARTER: ${escapeHtml(song.charter)}</span>
         <span>TIME: ${escapeHtml(song.lengthFormatted || '—')}</span>
         ${maxNps ? `<span>PEAK: ${maxNps} NPS</span>` : ''}
@@ -11270,14 +11856,80 @@ ${easyLines.join('\n')}
     }
   }
 
+  function getSongEffectiveTier(song, inst) {
+    const diffMap = {
+      guitar: song.diffGuitar,
+      bass: song.diffBass,
+      rhythm: song.diffRhythm,
+      keys: song.diffKeys
+    };
+    const d = diffMap[inst];
+    if (typeof d === 'number' && d >= 0) return d;
+    const npsArr = song.notesData?.maxNps || [];
+    const hit = npsArr.find((x) => x.instrument === inst) || npsArr[0];
+    if (hit && hit.nps > 0) {
+      if (hit.nps < 4.5) return 1.5;
+      if (hit.nps < 7.5) return 3.2;
+      if (hit.nps < 10.5) return 4.4;
+      return 5.5;
+    }
+    return 3.0;
+  }
+
+  function hasSpotifyFiltersActive() {
+    const q = (document.getElementById('spotify-filter-input')?.value || '').trim();
+    const inst = document.getElementById('spotify-filter-inst')?.value || 'guitar';
+    const diff = document.getElementById('spotify-filter-diff')?.value || '';
+    const tier = document.getElementById('spotify-filter-tier')?.value || 'all';
+    return Boolean(q || diff || inst !== 'guitar' || tier !== 'all');
+  }
+
   function getFilteredSpotifySongs() {
     const q = (document.getElementById('spotify-filter-input')?.value || '').trim().toLowerCase();
-    if (!q) return spotifySongs;
-    return spotifySongs.filter((s) =>
-      s.name.toLowerCase().includes(q) ||
-      s.artist.toLowerCase().includes(q) ||
-      (s.album || '').toLowerCase().includes(q)
-    );
+    const inst = document.getElementById('spotify-filter-inst')?.value || 'guitar';
+    const diff = document.getElementById('spotify-filter-diff')?.value || '';
+    const tier = document.getElementById('spotify-filter-tier')?.value || 'all';
+
+    let list = spotifySongs.filter((s) => {
+      if (q) {
+        const hit =
+          s.name.toLowerCase().includes(q) ||
+          s.artist.toLowerCase().includes(q) ||
+          (s.album || '').toLowerCase().includes(q) ||
+          (s.charter || '').toLowerCase().includes(q);
+        if (!hit) return false;
+      }
+
+      const ncs = s.notesData?.noteCounts || [];
+      if (ncs.length > 0) {
+        if (!ncs.some((nc) => nc.instrument === inst && nc.count > 0)) return false;
+        if (diff && !ncs.some((nc) => nc.instrument === inst && nc.difficulty === diff && nc.count > 0)) {
+          return false;
+        }
+      }
+
+      const eff = getSongEffectiveTier(s, inst);
+      if (tier === 'chill' && eff > 2.4) return false;
+      if (tier === 'mid' && (eff <= 2.4 || eff > 4.5)) return false;
+      if (tier === 'shred' && eff <= 4.5) return false;
+      return true;
+    });
+
+    if (tier === 'sort_easy') {
+      list = [...list].sort((a, b) => getSongEffectiveTier(a, inst) - getSongEffectiveTier(b, inst));
+    } else if (tier === 'sort_hard') {
+      list = [...list].sort((a, b) => getSongEffectiveTier(b, inst) - getSongEffectiveTier(a, inst));
+    }
+
+    const cntEl = document.getElementById('spotify-showing-count');
+    if (cntEl) {
+      cntEl.textContent = spotifySongs.length
+        ? (list.length === spotifySongs.length
+            ? `${spotifySongs.length} CHARTS`
+            : `SHOWING ${list.length} / ${spotifySongs.length}`)
+        : '';
+    }
+    return list;
   }
 
   function highlightSelectedRow() {
@@ -11341,7 +11993,12 @@ ${easyLines.join('\n')}
   function populateSetupDropdowns(song, parsedChart) {
     const instSelect = document.getElementById('setup-instrument');
     const diffSelect = document.getElementById('setup-difficulty');
-    const preferredInst = document.getElementById('filter-instrument')?.value || 'guitar';
+    const preferredInst = activeTab === 'spotify'
+      ? (document.getElementById('spotify-filter-inst')?.value || 'guitar')
+      : (document.getElementById('filter-instrument')?.value || 'guitar');
+    const preferredDiff = activeTab === 'spotify'
+      ? (document.getElementById('spotify-filter-diff')?.value || '')
+      : (document.getElementById('filter-difficulty')?.value || '');
 
     let available = [];
     if (parsedChart && parsedChart.availableTracks.length) {
@@ -11389,7 +12046,7 @@ ${easyLines.join('\n')}
 
     const syncDiffOptions = () => {
       const cur = available.find((a) => a.id === instSelect.value) || available[0];
-      const prevDiff = diffSelect.value || document.getElementById('filter-difficulty')?.value || 'expert';
+      const prevDiff = preferredDiff || diffSelect.value || 'expert';
       diffSelect.innerHTML = cur.difficulties
         .map((d) => `<option value="${d.id}">${d.noteCount ? `${capitalize(d.id)} (${d.noteCount.toLocaleString()} notes)` : d.label}</option>`)
         .join('');
@@ -11677,11 +12334,15 @@ ${easyLines.join('\n')}
     const progFill = document.getElementById('spotify-progress-fill');
     const stopBtn = document.getElementById('btn-spotify-stop');
     const buildBtn = document.getElementById('btn-spotify-build');
-    const filterBox = document.getElementById('spotify-filter-row');
     const filterIn = document.getElementById('spotify-filter-input');
     const st = document.getElementById('song-list-status');
 
     if (filterIn) filterIn.value = '';
+    const spDiffSel = document.getElementById('spotify-filter-diff');
+    if (spDiffSel) spDiffSel.value = '';
+    const spTierSel = document.getElementById('spotify-filter-tier');
+    if (spTierSel) spTierSel.value = 'all';
+
     spotifySongs = [];
     if (activeTab === 'spotify') {
       document.getElementById('song-list').innerHTML = '';
@@ -11692,23 +12353,18 @@ ${easyLines.join('\n')}
     buildBtn.disabled = true;
     progFill.style.width = '3%';
 
-    const persistSpotifyCache = () => {
-      try {
-        localStorage.setItem(SPOTIFY_CACHE_KEY, JSON.stringify({
-          title: spotifyPlaylistTitle,
-          songs: spotifySongs.slice(0, 1500)
-        }));
-      } catch (_) {}
-    };
+    const cleanedUrl = rawInput.includes('\n') ? '' : rawInput.trim();
+    let plId = makeSpotifyPlaylistId(cleanedUrl, 'Spotify Setlist');
 
     try {
       const { playlistName, tracks } = await window.SngLoader.extractSpotifyPlaylistTracks(rawInput, (msg) => {
         progTxt.textContent = msg;
       });
       spotifyPlaylistTitle = playlistName;
+      plId = makeSpotifyPlaylistId(cleanedUrl, playlistName);
       progTxt.textContent = `LOADED ALL ${tracks.length.toLocaleString()} TRACKS FROM "${playlistName.toUpperCase()}" — BULK-MATCHING ENCORE...`;
 
-      const instrument = document.getElementById('filter-instrument')?.value || 'guitar';
+      const instrument = document.getElementById('spotify-filter-inst')?.value || document.getElementById('filter-instrument')?.value || 'guitar';
       await window.SngLoader.matchPlaylistToEncore(tracks, {
         vocalsOnly: false,
         instrument,
@@ -11722,14 +12378,14 @@ ${easyLines.join('\n')}
             : '';
           progTxt.textContent = `${playlistName.toUpperCase()}: MATCHED ${matched.length} PLAYABLE CHARTS (${scanned}/${total} SCANNED)${coolMsg}`;
 
-          if (matched.length > 0 && filterBox) filterBox.classList.remove('hidden');
-          persistSpotifyCache();
+          upsertSpotifyPlaylist(plId, playlistName, cleanedUrl, spotifySongs);
+          syncSpotifyMetaUI();
 
           if (activeTab === 'spotify' && matched.length > 0) {
             st.classList.add('hidden');
             const filtered = getFilteredSpotifySongs();
             currentSongs = filtered;
-            if (filterIn && filterIn.value.trim()) {
+            if (hasSpotifyFiltersActive()) {
               renderSongList(filtered);
             } else {
               syncSongListIncremental(matched);
@@ -11741,11 +12397,26 @@ ${easyLines.join('\n')}
         }
       });
 
-      persistSpotifyCache();
+      upsertSpotifyPlaylist(plId, spotifyPlaylistTitle, cleanedUrl, spotifySongs);
+      syncSpotifyMetaUI();
 
-      if (!spotifySongs.length) {
-        st.textContent = 'NO MATCHING GUITAR CHARTS FOUND ON ENCORE FOR THOSE TRACKS — TRY A ROCK / POP / METAL PLAYLIST.';
-        st.classList.remove('hidden');
+      // Cleanly hide the active loading bar once finished so it doesn't stay stuck open!
+      if (!signal.aborted) {
+        progWrap.classList.add('hidden');
+      }
+
+      if (activeTab === 'spotify') {
+        currentSongs = getFilteredSpotifySongs();
+        renderSongList(currentSongs);
+        if (!spotifySongs.length) {
+          st.textContent = 'NO MATCHING GUITAR CHARTS FOUND ON ENCORE FOR THOSE TRACKS — TRY A ROCK / POP / METAL PLAYLIST.';
+          st.classList.remove('hidden');
+        } else {
+          st.classList.add('hidden');
+          if (!selectedSong || !currentSongs.some((s) => s.id === selectedSong.id)) {
+            if (currentSongs[0]) selectSongItem(currentSongs[0]);
+          }
+        }
       }
     } catch (err) {
       if (!signal.aborted) {
@@ -11917,12 +12588,51 @@ ${easyLines.join('\n')}
       const txt = document.getElementById('spotify-paste-area').value;
       if (txt.trim()) runSpotifyPlaylistBuild(txt);
     });
-    document.getElementById('spotify-filter-input').addEventListener('input', () => {
-      if (activeTab === 'spotify') {
-        currentSongs = getFilteredSpotifySongs();
-        renderSongList(currentSongs);
+    const applySpotifyFilterUI = () => {
+      if (activeTab !== 'spotify') return;
+      const st = document.getElementById('song-list-status');
+      currentSongs = getFilteredSpotifySongs();
+      renderSongList(currentSongs);
+      if (spotifySongs.length && !currentSongs.length) {
+        st.textContent = 'NO SONGS IN THIS PLAYLIST MATCHED THAT DIFFICULTY FILTER — TRY "ANY DIFF" OR "ALL TIERS".';
+        st.classList.remove('hidden');
+      } else if (spotifySongs.length) {
+        st.classList.add('hidden');
       }
+    };
+
+    document.getElementById('spotify-filter-input').addEventListener('input', applySpotifyFilterUI);
+    document.getElementById('spotify-filter-inst').addEventListener('change', applySpotifyFilterUI);
+    document.getElementById('spotify-filter-diff').addEventListener('change', applySpotifyFilterUI);
+    document.getElementById('spotify-filter-tier').addEventListener('change', applySpotifyFilterUI);
+
+    document.getElementById('spotify-saved-select').addEventListener('change', (e) => {
+      const targetId = e.target.value;
+      const found = savedSpotifyPlaylists.find((p) => p.id === targetId);
+      if (!found) return;
+      activeSpotifyId = found.id;
+      spotifySongs = found.songs;
+      spotifyPlaylistTitle = found.title;
+      if (found.url) document.getElementById('spotify-url-input').value = found.url;
+      saveSpotifyLibrary();
+      syncSpotifyMetaUI();
+      applySpotifyFilterUI();
+      if (currentSongs[0]) selectSongItem(currentSongs[0]);
     });
+
+    document.getElementById('btn-spotify-delete').addEventListener('click', () => {
+      if (!activeSpotifyId) return;
+      savedSpotifyPlaylists = savedSpotifyPlaylists.filter((p) => p.id !== activeSpotifyId);
+      const nextPl = savedSpotifyPlaylists[0] || null;
+      activeSpotifyId = nextPl ? nextPl.id : '';
+      spotifySongs = nextPl ? nextPl.songs : [];
+      spotifyPlaylistTitle = nextPl ? nextPl.title : '';
+      document.getElementById('spotify-url-input').value = nextPl?.url || '';
+      saveSpotifyLibrary();
+      syncSpotifyMetaUI();
+      switchLibraryTab('spotify');
+    });
+
     for (const spChip of document.querySelectorAll('.spotify-preset-chip')) {
       spChip.addEventListener('click', () => {
         const url = spChip.dataset.spUrl;
@@ -11931,7 +12641,7 @@ ${easyLines.join('\n')}
       });
     }
 
-    // Online Search & Quick Setlist Chips
+    // Online Search & Quick Setlist Chips (Scoped strictly to #panel-online-controls!)
     document.getElementById('search-form').addEventListener('submit', (e) => {
       e.preventDefault();
       currentQuery = document.getElementById('search-input').value;
@@ -11947,16 +12657,24 @@ ${easyLines.join('\n')}
     document.getElementById('filter-field').addEventListener('change', () => fetchOnlinePage(1));
     document.getElementById('filter-instrument').addEventListener('change', () => fetchOnlinePage(1));
     document.getElementById('filter-difficulty').addEventListener('change', () => fetchOnlinePage(1));
+    document.getElementById('filter-sort').addEventListener('change', () => fetchOnlinePage(1));
 
-    for (const chip of document.querySelectorAll('.preset-chip')) {
+    for (const chip of document.querySelectorAll('#panel-online-controls .preset-chip')) {
       chip.addEventListener('click', () => {
         const q = chip.dataset.query || '';
         document.getElementById('search-input').value = q;
         if (chip.dataset.field) {
           document.getElementById('filter-field').value = chip.dataset.field;
         }
+        const sortEl = document.getElementById('filter-sort');
+        if (sortEl) {
+          if (chip.dataset.sort) sortEl.value = chip.dataset.sort;
+          else if (!q) sortEl.value = 'newest';
+        }
         currentQuery = q;
-        updateActivePresetChip(q);
+        for (const c of document.querySelectorAll('#panel-online-controls .preset-chip')) {
+          c.classList.toggle('active', c === chip);
+        }
         fetchOnlinePage(1);
       });
     }
@@ -12194,8 +12912,15 @@ ${easyLines.join('\n')}
   }
 
   function updateActivePresetChip(query) {
-    for (const chip of document.querySelectorAll('.preset-chip')) {
-      chip.classList.toggle('active', (chip.dataset.query || '') === query);
+    const sortMode = document.getElementById('filter-sort')?.value || 'newest';
+    for (const chip of document.querySelectorAll('#panel-online-controls .preset-chip')) {
+      if (chip.dataset.sort === 'popular') {
+        chip.classList.toggle('active', !query && sortMode === 'popular');
+      } else if (!(chip.dataset.query || '')) {
+        chip.classList.toggle('active', !query && sortMode !== 'popular');
+      } else {
+        chip.classList.toggle('active', chip.dataset.query === query);
+      }
     }
   }
 
@@ -12232,6 +12957,7 @@ ${easyLines.join('\n')}
       onFailed: () => {}
     });
     syncSettingsDOM();
+    syncSpotifyMetaUI();
     wireEvents();
     wireLobbyAudioFeedback();
 

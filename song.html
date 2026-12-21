@@ -83,7 +83,7 @@
       <div class="library-left">
         <div class="library-tabs">
           <button id="vtab-encore" class="lib-tab active">ENCORE VOCALS (<span id="encore-vocal-count">10,687</span>)</button>
-          <button id="vtab-spotify" class="lib-tab">SPOTIFY PLAYLIST</button>
+          <button id="vtab-spotify" class="lib-tab">SPOTIFY PLAYLIST <span id="vspotify-tab-count"></span></button>
           <button id="vtab-ultrastar" class="lib-tab">ULTRASTAR VAULT (39)</button>
           <button id="vtab-builtin" class="lib-tab">DEMOS (3)</button>
           <button id="vtab-local" class="lib-tab">IMPORT .TXT</button>
@@ -111,12 +111,23 @@
               <button type="button" id="vbtn-clear" class="clear-search-btn" title="Clear">X</button>
             </div>
 
+            <select id="vfilter-sort" class="gh-select" title="Sort or view Most Downloaded">
+              <option value="newest" selected>NEWEST VOCALS</option>
+              <option value="popular">MOST DOWNLOADED</option>
+              <option value="official">OFFICIAL RB VOCALS</option>
+              <option value="artist_asc">ARTIST A-Z</option>
+              <option value="name_asc">TITLE A-Z</option>
+              <option value="year_desc">YEAR: NEWEST</option>
+              <option value="year_asc">YEAR: CLASSIC</option>
+            </select>
+
             <button type="submit" class="gh-stamp-btn">FIND</button>
           </form>
 
           <div id="vchips-row" class="quick-chips-row">
             <span class="chip-label">Y2K / ROCK BANDS:</span>
             <button type="button" class="preset-chip active" data-query="" data-field="any">ALL</button>
+            <button type="button" class="preset-chip" data-query="" data-field="any" data-sort="popular">MOST DOWNLOADED</button>
             <button type="button" class="preset-chip" data-query="Linkin Park" data-field="artist_exact">LINKIN PARK</button>
             <button type="button" class="preset-chip" data-query="Nirvana" data-field="artist_exact">NIRVANA</button>
             <button type="button" class="preset-chip" data-query="Muse" data-field="artist_exact">MUSE</button>
@@ -145,20 +156,39 @@
           <div class="spotify-sub-row">
             <div class="quick-chips-row" style="margin:0;">
               <span class="chip-label">TRY PLAYLIST:</span>
-              <button type="button" class="preset-chip vspotify-chip" data-sp-url="https://open.spotify.com/playlist/37i9dQZF1DX3oM43CtKnRV">00S ROCK SINGALONG</button>
-              <button type="button" class="preset-chip vspotify-chip" data-sp-url="https://open.spotify.com/playlist/37i9dQZF1DWXRqgorJj26U">ROCK CLASSICS</button>
-              <button type="button" class="preset-chip vspotify-chip" data-sp-url="https://open.spotify.com/playlist/37i9dQZF1DXcF6B6QPhFDv">MODERN ROCK</button>
+              <button type="button" class="sp-quick-chip vspotify-chip" data-sp-url="https://open.spotify.com/playlist/37i9dQZF1DX3oM43CtKnRV">00S ROCK SINGALONG</button>
+              <button type="button" class="sp-quick-chip vspotify-chip" data-sp-url="https://open.spotify.com/playlist/37i9dQZF1DWXRqgorJj26U">ROCK CLASSICS</button>
+              <button type="button" class="sp-quick-chip vspotify-chip" data-sp-url="https://open.spotify.com/playlist/37i9dQZF1DXcF6B6QPhFDv">MODERN ROCK</button>
             </div>
             <button type="button" id="vbtn-spotify-paste-toggle" class="gh-small-btn">+ PASTE TRACKLIST</button>
           </div>
 
-          <div id="vspotify-filter-row" class="spotify-bar-row hidden" style="margin-top:7px;">
+          <div id="vspotify-saved-row" class="spotify-saved-row hidden">
+            <span class="chip-label">SAVED SETLIST:</span>
+            <select id="vspotify-saved-select" class="gh-select" style="flex:1; min-width:160px;"></select>
+            <span id="vspotify-showing-count" class="chip-label"></span>
+            <button type="button" id="vbtn-spotify-delete" class="gh-small-btn danger" title="Delete saved playlist">DEL</button>
+          </div>
+
+          <div id="vspotify-filter-row" class="spotify-filter-bar hidden">
             <input
               type="text"
               id="vspotify-filter-input"
-              placeholder="FILTER WITHIN YOUR MATCHED KARAOKE SETLIST (ARTIST OR SONG)..."
+              placeholder="FILTER SAVED KARAOKE SETLIST (ARTIST OR SONG)..."
               autocomplete="off"
             />
+            <select id="vspotify-filter-diff" class="gh-select" title="Filter or sort vocal tracks">
+              <option value="all" selected>ALL VOCALS</option>
+              <option value="pitched">PITCHED ONLY</option>
+              <option value="sort_artist">ARTIST A-Z</option>
+              <option value="sort_title">TITLE A-Z</option>
+            </select>
+            <select id="vspotify-pitch-diff" class="gh-select" title="SingStar Pitch Tolerance">
+              <option value="easy">DIFF: PARTY EASY</option>
+              <option value="medium" selected>DIFF: SINGSTAR STD</option>
+              <option value="hard">DIFF: STUDIO HARD</option>
+              <option value="expert">DIFF: VIRTUOSO</option>
+            </select>
           </div>
 
           <div id="vspotify-paste-wrap" class="spotify-paste-drawer hidden">

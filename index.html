@@ -224,7 +224,7 @@
       <div class="library-left">
         <div class="library-tabs">
           <button id="tab-online" class="lib-tab active">ENCORE VAULT (<span id="online-count-badge">89,000+</span>)</button>
-          <button id="tab-spotify" class="lib-tab">SPOTIFY PLAYLIST</button>
+          <button id="tab-spotify" class="lib-tab">SPOTIFY PLAYLIST <span id="spotify-tab-count"></span></button>
           <button id="tab-builtin" class="lib-tab">HOUSE SETLIST (3)</button>
           <button id="tab-local" class="lib-tab">LOAD LOCAL FILE</button>
         </div>
@@ -267,12 +267,23 @@
               <option value="easy">EASY</option>
             </select>
 
+            <select id="filter-sort" class="gh-select" title="Sort or view Most Downloaded">
+              <option value="newest" selected>NEWEST UPLOADS</option>
+              <option value="popular">MOST DOWNLOADED</option>
+              <option value="official">OFFICIAL GH / RB</option>
+              <option value="artist_asc">ARTIST A-Z</option>
+              <option value="name_asc">TITLE A-Z</option>
+              <option value="year_desc">YEAR: NEWEST</option>
+              <option value="year_asc">YEAR: CLASSIC</option>
+            </select>
+
             <button type="submit" class="gh-stamp-btn">FIND</button>
           </form>
 
           <div class="quick-chips-row">
             <span class="chip-label">BANDS / SETS:</span>
             <button type="button" class="preset-chip active" data-query="" data-field="any">ALL</button>
+            <button type="button" class="preset-chip" data-query="" data-field="any" data-sort="popular">MOST DOWNLOADED</button>
             <button type="button" class="preset-chip" data-query="Guitar Hero" data-field="any">GH CLASSICS</button>
             <button type="button" class="preset-chip" data-query="Through the Fire and Flames" data-field="name">DRAGONFORCE</button>
             <button type="button" class="preset-chip" data-query="Cliffs of Dover" data-field="name">ERIC JOHNSON</button>
@@ -301,20 +312,48 @@
           <div class="spotify-sub-row">
             <div class="quick-chips-row" style="margin:0;">
               <span class="chip-label">TRY PLAYLIST:</span>
-              <button type="button" class="preset-chip spotify-preset-chip" data-sp-url="https://open.spotify.com/playlist/37i9dQZF1DWXRqgorJj26U">ROCK CLASSICS</button>
-              <button type="button" class="preset-chip spotify-preset-chip" data-sp-url="https://open.spotify.com/playlist/37i9dQZF1DX3oM43CtKnRV">00S ROCK ANTHEMS</button>
-              <button type="button" class="preset-chip spotify-preset-chip" data-sp-url="https://open.spotify.com/playlist/37i9dQZF1DXcF6B6QPhFDv">MODERN ROCK</button>
+              <button type="button" class="sp-quick-chip spotify-preset-chip" data-sp-url="https://open.spotify.com/playlist/37i9dQZF1DWXRqgorJj26U">ROCK CLASSICS</button>
+              <button type="button" class="sp-quick-chip spotify-preset-chip" data-sp-url="https://open.spotify.com/playlist/37i9dQZF1DX3oM43CtKnRV">00S ROCK ANTHEMS</button>
+              <button type="button" class="sp-quick-chip spotify-preset-chip" data-sp-url="https://open.spotify.com/playlist/37i9dQZF1DXcF6B6QPhFDv">MODERN ROCK</button>
             </div>
             <button type="button" id="btn-spotify-paste-toggle" class="gh-small-btn">+ PASTE TRACKLIST</button>
           </div>
 
-          <div id="spotify-filter-row" class="spotify-bar-row hidden" style="margin-top:7px;">
+          <div id="spotify-saved-row" class="spotify-saved-row hidden">
+            <span class="chip-label">SAVED SETLIST:</span>
+            <select id="spotify-saved-select" class="gh-select" style="flex:1; min-width:160px;"></select>
+            <span id="spotify-showing-count" class="chip-label"></span>
+            <button type="button" id="btn-spotify-delete" class="gh-small-btn danger" title="Delete saved playlist">DEL</button>
+          </div>
+
+          <div id="spotify-filter-row" class="spotify-filter-bar hidden">
             <input
               type="text"
               id="spotify-filter-input"
-              placeholder="FILTER WITHIN YOUR MATCHED SPOTIFY SETLIST (ARTIST OR SONG)..."
+              placeholder="FILTER SAVED SETLIST (ARTIST OR SONG)..."
               autocomplete="off"
             />
+            <select id="spotify-filter-inst" class="gh-select" title="Filter by instrument">
+              <option value="guitar" selected>GUITAR</option>
+              <option value="bass">BASS</option>
+              <option value="rhythm">RHYTHM</option>
+              <option value="keys">KEYS</option>
+            </select>
+            <select id="spotify-filter-diff" class="gh-select" title="Filter by charted difficulty">
+              <option value="" selected>ANY DIFF</option>
+              <option value="expert">EXPERT</option>
+              <option value="hard">HARD</option>
+              <option value="medium">MEDIUM</option>
+              <option value="easy">EASY</option>
+            </select>
+            <select id="spotify-filter-tier" class="gh-select" title="Filter or sort by song intensity tier">
+              <option value="all" selected>ALL TIERS</option>
+              <option value="sort_easy">EASIEST FIRST</option>
+              <option value="sort_hard">HARDEST FIRST</option>
+              <option value="chill">TIER 0-2 (EASY)</option>
+              <option value="mid">TIER 3-4 (MID)</option>
+              <option value="shred">TIER 5-6+ (HARD)</option>
+            </select>
           </div>
 
           <div id="spotify-paste-wrap" class="spotify-paste-drawer hidden">

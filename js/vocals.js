@@ -20,6 +20,7 @@
   const LEGACY_SETTINGS_KEY = 'legendsofsong_settings_v1';
   const VOCAL_SCORES_KEY = 'legendsofsong_scores_v1';
   const VOCAL_SPOTIFY_KEY = 'legendsofsong_spotify_vocal_v1';
+  const VOCAL_SPOTIFY_LIB_KEY = 'legendsofsong_spotify_library_v2';
 
   const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 
@@ -120,8 +121,12 @@
   let activeTab = 'encore';
   let currentQuery = '';
   let currentPage = 1;
+  let vocalReqSeq = 0;
   let currentSongs = [];
+  let savedVocalSpotifyPlaylists = []; // [{ id, title, url, songs }]
+  let activeVocalSpotifyId = '';
   let spotifyVocalSongs = [];
+  let spotifyVocalTitle = '';
   let spotifyVocalAbort = null;
   let selectedSong = null;
   let loadedPackage = null;
@@ -192,12 +197,108 @@
     } catch (_) {}
 
     try {
-      const sp = localStorage.getItem(VOCAL_SPOTIFY_KEY);
-      if (sp) {
-        const parsedSp = JSON.parse(sp);
-        if (Array.isArray(parsedSp?.songs)) spotifyVocalSongs = parsedSp.songs;
+      const rawLib = localStorage.getItem(VOCAL_SPOTIFY_LIB_KEY);
+      if (rawLib) {
+        const parsed = JSON.parse(rawLib);
+        if (Array.isArray(parsed?.playlists)) {
+          savedVocalSpotifyPlaylists = parsed.playlists
+            .filter((p) => p && Array.isArray(p.songs))
+            .map((p) => ({
+              id: p.id || ('vpl_' + Math.random().toString(36).slice(2, 8)),
+              title: p.title || 'Saved Vocal Setlist',
+              url: p.url || '',
+              songs: p.songs.map((s) => window.SngLoader.hydrateCompactSong(s)).filter(Boolean)
+            }));
+          activeVocalSpotifyId = parsed.activeId || savedVocalSpotifyPlaylists[0]?.id || '';
+        }
+      } else {
+        const sp = localStorage.getItem(VOCAL_SPOTIFY_KEY);
+        if (sp) {
+          const parsedSp = JSON.parse(sp);
+          if (Array.isArray(parsedSp?.songs) && parsedSp.songs.length) {
+            const hyd = parsedSp.songs.map((s) => window.SngLoader.hydrateCompactSong(s)).filter(Boolean);
+            const migId = 'migrated_v1';
+            savedVocalSpotifyPlaylists = [{
+              id: migId,
+              title: parsedSp.title || 'Saved Vocal Setlist',
+              url: '',
+              songs: hyd
+            }];
+            activeVocalSpotifyId = migId;
+            saveVocalSpotifyLibrary();
+          }
+        }
+      }
+      const activePl = savedVocalSpotifyPlaylists.find((p) => p.id === activeVocalSpotifyId) || savedVocalSpotifyPlaylists[0];
+      if (activePl) {
+        activeVocalSpotifyId = activePl.id;
+        spotifyVocalSongs = activePl.songs;
+        spotifyVocalTitle = activePl.title;
       }
     } catch (_) {}
+  }
+
+  function saveVocalSpotifyLibrary() {
+    try {
+      const compactPlaylists = savedVocalSpotifyPlaylists.slice(0, 8).map((p) => ({
+        id: p.id,
+        title: p.title,
+        url: p.url || '',
+        songs: (p.songs || []).slice(0, 1500).map((s) => window.SngLoader.compactSerializeSong(s)).filter(Boolean)
+      }));
+      localStorage.setItem(VOCAL_SPOTIFY_LIB_KEY, JSON.stringify({
+        activeId: activeVocalSpotifyId,
+        playlists: compactPlaylists
+      }));
+    } catch (err) {
+      console.warn('Could not persist vocal Spotify library:', err);
+    }
+  }
+
+  function makeVocalPlaylistId(rawInput, title) {
+    const m = String(rawInput || '').match(/(?:playlist|album)[/:]([A-Za-z0-9]+)/i);
+    if (m) return 'sp_' + m[1];
+    const clean = String(title || 'custom').toLowerCase().replace(/[^a-z0-9]+/g, '_').slice(0, 32);
+    return 'txt_' + (clean || 'custom');
+  }
+
+  function upsertVocalSpotifyPlaylist(id, title, url, songs) {
+    const idx = savedVocalSpotifyPlaylists.findIndex((p) => p.id === id);
+    const entry = { id, title: title || 'Vocal Setlist', url: url || '', songs };
+    if (idx >= 0) savedVocalSpotifyPlaylists.splice(idx, 1);
+    savedVocalSpotifyPlaylists.unshift(entry);
+    if (savedVocalSpotifyPlaylists.length > 8) savedVocalSpotifyPlaylists.length = 8;
+    activeVocalSpotifyId = id;
+    saveVocalSpotifyLibrary();
+  }
+
+  function syncVocalSpotifyMetaUI() {
+    const tabCnt = document.getElementById('vspotify-tab-count');
+    if (tabCnt) tabCnt.textContent = spotifyVocalSongs.length > 0 ? `(${spotifyVocalSongs.length})` : '';
+
+    const savedRow = document.getElementById('vspotify-saved-row');
+    const savedSel = document.getElementById('vspotify-saved-select');
+    const filterRow = document.getElementById('vspotify-filter-row');
+
+    if (savedRow && savedSel) {
+      savedRow.classList.toggle('hidden', savedVocalSpotifyPlaylists.length === 0);
+      savedSel.innerHTML = savedVocalSpotifyPlaylists
+        .map((p) => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.title.toUpperCase())} (${p.songs.length} TRACKS)</option>`)
+        .join('');
+      if (activeVocalSpotifyId && savedVocalSpotifyPlaylists.some((p) => p.id === activeVocalSpotifyId)) {
+        savedSel.value = activeVocalSpotifyId;
+      }
+    }
+
+    if (filterRow) {
+      filterRow.classList.toggle('hidden', spotifyVocalSongs.length === 0);
+    }
+
+    const activePl = savedVocalSpotifyPlaylists.find((p) => p.id === activeVocalSpotifyId);
+    const urlIn = document.getElementById('vspotify-url-input');
+    if (urlIn && activePl?.url && !urlIn.value.trim()) {
+      urlIn.value = activePl.url;
+    }
   }
 
   function saveSettings() {
@@ -897,18 +998,21 @@
     if (tab === 'encore') {
       fetchEncoreVocals(currentPage);
     } else if (tab === 'spotify') {
-      const filterRow = document.getElementById('vspotify-filter-row');
+      syncVocalSpotifyMetaUI();
       currentSongs = getFilteredVocalSpotifySongs();
       renderSongRows(currentSongs);
       const st = document.getElementById('vsong-status');
       if (spotifyVocalSongs.length) {
-        if (filterRow) filterRow.classList.remove('hidden');
-        st.classList.add('hidden');
-        if (!selectedSong || !currentSongs.some((s) => s.id === selectedSong.id)) {
-          if (currentSongs[0]) selectSong(currentSongs[0]);
+        if (!currentSongs.length) {
+          st.textContent = 'NO VOCAL TRACKS MATCHED THAT FILTER — TRY "ALL VOCALS".';
+          st.classList.remove('hidden');
+        } else {
+          st.classList.add('hidden');
+          if (!selectedSong || !currentSongs.some((s) => s.id === selectedSong.id)) {
+            if (currentSongs[0]) selectSong(currentSongs[0]);
+          }
         }
       } else {
-        if (filterRow) filterRow.classList.add('hidden');
         st.textContent = 'PASTE ANY PUBLIC SPOTIFY PLAYLIST LINK ABOVE (EVEN 1,000+ SONG PLAYLISTS!) — BUILDS A SINGSTAR KARAOKE SETLIST WITH ZERO DOWNLOAD UNTIL YOU PRESS TAKE THE MIC.';
         st.classList.remove('hidden');
       }
@@ -934,10 +1038,14 @@
 
   async function fetchEncoreVocals(page = 1) {
     currentPage = Math.max(1, page);
+    const reqId = ++vocalReqSeq;
     const st = document.getElementById('vsong-status');
     const list = document.getElementById('vsong-list');
     list.innerHTML = '';
-    st.textContent = 'SCANNING CHORUS ENCORE PITCHED VOCAL STEMS...';
+    const sortMode = document.getElementById('vfilter-sort')?.value || 'newest';
+    st.textContent = sortMode === 'popular'
+      ? 'LOADING MOST DOWNLOADED SINGSTAR & ROCK VOCAL HITS...'
+      : 'SCANNING CHORUS ENCORE PITCHED VOCAL STEMS...';
     st.classList.remove('hidden');
 
     try {
@@ -945,15 +1053,21 @@
       const res = await window.SngLoader.searchOnlineSongs({
         query: currentQuery,
         searchField,
+        sortMode,
         page: currentPage,
         vocalsOnly: true
       });
-      const badge = document.getElementById('encore-vocal-count');
-      if (badge && !currentQuery && res.found) badge.textContent = Number(res.found).toLocaleString();
+      if (activeTab !== 'encore' || reqId !== vocalReqSeq) return;
 
-      document.getElementById('vlbl-page').textContent = `PAGE ${currentPage} // ${Number(res.found || 0).toLocaleString()} VOCAL TRACKS`;
+      const badge = document.getElementById('encore-vocal-count');
+      if (badge && sortMode !== 'popular' && !currentQuery && res.found) badge.textContent = Number(res.found).toLocaleString();
+
+      const tag = sortMode === 'popular' ? 'TOP 100 VOCALS' : 'VOCAL TRACKS';
+      document.getElementById('vlbl-page').textContent = `PAGE ${currentPage} // ${Number(res.found || 0).toLocaleString()} ${tag}`;
       document.getElementById('vbtn-prev').disabled = currentPage <= 1;
-      document.getElementById('vbtn-next').disabled = res.songs.length === 0;
+      document.getElementById('vbtn-next').disabled = sortMode === 'popular'
+        ? (currentPage * 25 >= Number(res.found || 0))
+        : res.songs.length === 0;
 
       currentSongs = res.songs;
       if (!currentSongs.length) {
@@ -966,11 +1080,13 @@
         selectSong(currentSongs[0]);
       }
     } catch (err) {
+      if (activeTab !== 'encore' || reqId !== vocalReqSeq) return;
       st.textContent = `ENCORE CONNECTION ERROR: ${err.message}. TRY THE ULTRASTAR VAULT OR HOUSE DEMOS TAB.`;
     }
   }
 
   async function fetchUltraStarVault() {
+    const reqId = ++vocalReqSeq;
     const st = document.getElementById('vsong-status');
     const list = document.getElementById('vsong-list');
     list.innerHTML = '';
@@ -980,6 +1096,7 @@
     try {
       const searchField = document.getElementById('vfilter-field')?.value || 'any';
       const res = await window.SngLoader.fetchUltraStarOpenSongs(currentQuery, searchField);
+      if (activeTab !== 'ultrastar' || reqId !== vocalReqSeq) return;
       currentSongs = res.songs;
       if (!currentSongs.length) {
         st.textContent = 'NO OPEN ULTRASTAR TRACKS MATCHED THAT FILTER.';
@@ -991,6 +1108,7 @@
         selectSong(currentSongs[0]);
       }
     } catch (err) {
+      if (activeTab !== 'ultrastar' || reqId !== vocalReqSeq) return;
       st.textContent = `ULTRASTAR GITHUB VAULT ERROR: ${err.message}`;
     }
   }
@@ -1012,10 +1130,12 @@
 
     const meta = document.createElement('div');
     meta.className = 'song-main-meta';
+    const rankHtml = song.popularRank ? `<span class="top-rank-tag">TOP #${song.popularRank}</span>` : '';
     meta.innerHTML = `
       <div class="song-row-title">${escapeHtml(song.name)}</div>
       <div class="song-row-artist">${escapeHtml(song.artist)}</div>
       <div class="song-row-sub">
+        ${rankHtml}
         <span>${escapeHtml(song.charter || 'ULTRASTAR')}</span>
         <span>TIME: ${escapeHtml(song.lengthFormatted || '—')}</span>
       </div>
@@ -1057,11 +1177,35 @@
 
   function getFilteredVocalSpotifySongs() {
     const q = (document.getElementById('vspotify-filter-input')?.value || '').trim().toLowerCase();
-    if (!q) return spotifyVocalSongs;
-    return spotifyVocalSongs.filter((s) =>
-      s.name.toLowerCase().includes(q) ||
-      s.artist.toLowerCase().includes(q)
-    );
+    const fDiff = document.getElementById('vspotify-filter-diff')?.value || 'all';
+
+    let list = spotifyVocalSongs.filter((s) => {
+      if (q) {
+        const hit =
+          s.name.toLowerCase().includes(q) ||
+          s.artist.toLowerCase().includes(q) ||
+          (s.album || '').toLowerCase().includes(q);
+        if (!hit) return false;
+      }
+      if (fDiff === 'pitched' && !s.notesData?.hasVocals) return false;
+      return true;
+    });
+
+    if (fDiff === 'sort_artist') {
+      list = [...list].sort((a, b) => a.artist.localeCompare(b.artist) || a.name.localeCompare(b.name));
+    } else if (fDiff === 'sort_title') {
+      list = [...list].sort((a, b) => a.name.localeCompare(b.name));
+    }
+
+    const cntEl = document.getElementById('vspotify-showing-count');
+    if (cntEl) {
+      cntEl.textContent = spotifyVocalSongs.length
+        ? (list.length === spotifyVocalSongs.length
+            ? `${spotifyVocalSongs.length} TRACKS`
+            : `SHOWING ${list.length} / ${spotifyVocalSongs.length}`)
+        : '';
+    }
+    return list;
   }
 
   function selectSong(song) {
@@ -2224,6 +2368,8 @@
 
     // Difficulty & Octave
     document.getElementById('vsetup-difficulty').value = settings.difficulty;
+    const spPitchDiff = document.getElementById('vspotify-pitch-diff');
+    if (spPitchDiff) spPitchDiff.value = settings.difficulty;
     document.getElementById('vchk-octave').checked = settings.octaveFlex;
 
     // Song Original Vocals (Rig + Pause + Presets)
@@ -2431,11 +2577,13 @@
       const progFill = document.getElementById('vspotify-progress-fill');
       const stopBtn = document.getElementById('vbtn-spotify-stop');
       const buildBtn = document.getElementById('vbtn-spotify-build');
-      const filterRow = document.getElementById('vspotify-filter-row');
       const filterIn = document.getElementById('vspotify-filter-input');
       const st = document.getElementById('vsong-status');
 
       if (filterIn) filterIn.value = '';
+      const fDiffSel = document.getElementById('vspotify-filter-diff');
+      if (fDiffSel) fDiffSel.value = 'all';
+
       spotifyVocalSongs = [];
       if (activeTab === 'spotify') document.getElementById('vsong-list').innerHTML = '';
 
@@ -2444,16 +2592,15 @@
       buildBtn.disabled = true;
       progFill.style.width = '3%';
 
-      const persistVocalSp = () => {
-        try {
-          localStorage.setItem(VOCAL_SPOTIFY_KEY, JSON.stringify({ songs: spotifyVocalSongs.slice(0, 1500) }));
-        } catch (_) {}
-      };
+      const cleanedUrl = rawInput.includes('\n') ? '' : rawInput.trim();
+      let plId = makeVocalPlaylistId(cleanedUrl, 'Vocal Setlist');
 
       try {
         const { playlistName, tracks } = await window.SngLoader.extractSpotifyPlaylistTracks(rawInput, (msg) => {
           progTxt.textContent = msg;
         });
+        spotifyVocalTitle = playlistName;
+        plId = makeVocalPlaylistId(cleanedUrl, playlistName);
         progTxt.textContent = `LOADED ALL ${tracks.length.toLocaleString()} TRACKS FROM "${playlistName.toUpperCase()}" — BULK-MATCHING VOCALS...`;
 
         await window.SngLoader.matchPlaylistToEncore(tracks, {
@@ -2465,14 +2612,15 @@
             const coolMsg = cooldownSec > 0 ? ` • ENCORE COOLDOWN ${cooldownSec}S (SING ANY TRACK NOW!)` : '';
             progTxt.textContent = `${playlistName.toUpperCase()}: MATCHED ${matched.length} KARAOKE VOCAL TRACKS (${scanned}/${total} SCANNED)${coolMsg}`;
 
-            if (matched.length > 0 && filterRow) filterRow.classList.remove('hidden');
-            persistVocalSp();
+            upsertVocalSpotifyPlaylist(plId, playlistName, cleanedUrl, spotifyVocalSongs);
+            syncVocalSpotifyMetaUI();
 
             if (activeTab === 'spotify' && matched.length > 0) {
               st.classList.add('hidden');
               const filtered = getFilteredVocalSpotifySongs();
               currentSongs = filtered;
-              if (filterIn && filterIn.value.trim()) renderSongRows(filtered);
+              const fMode = document.getElementById('vspotify-filter-diff')?.value || 'all';
+              if ((filterIn && filterIn.value.trim()) || fMode !== 'all') renderSongRows(filtered);
               else syncVocalSongRowsIncremental(matched);
 
               if (!selectedSong || !spotifyVocalSongs.some((s) => s.id === selectedSong.id)) {
@@ -2482,17 +2630,44 @@
           }
         });
 
-        persistVocalSp();
+        upsertVocalSpotifyPlaylist(plId, spotifyVocalTitle, cleanedUrl, spotifyVocalSongs);
+        syncVocalSpotifyMetaUI();
 
-        if (!spotifyVocalSongs.length) {
-          st.textContent = 'NO PITCHED VOCAL CHARTS MATCHED THOSE TRACKS — TRY ANOTHER ROCK / POP PLAYLIST.';
-          st.classList.remove('hidden');
+        if (!signal.aborted) {
+          progWrap.classList.add('hidden');
+        }
+
+        if (activeTab === 'spotify') {
+          currentSongs = getFilteredVocalSpotifySongs();
+          renderSongRows(currentSongs);
+          if (!spotifyVocalSongs.length) {
+            st.textContent = 'NO PITCHED VOCAL CHARTS MATCHED THOSE TRACKS — TRY ANOTHER ROCK / POP PLAYLIST.';
+            st.classList.remove('hidden');
+          } else {
+            st.classList.add('hidden');
+            if (!selectedSong || !currentSongs.some((s) => s.id === selectedSong.id)) {
+              if (currentSongs[0]) selectSong(currentSongs[0]);
+            }
+          }
         }
       } catch (err) {
         if (!signal.aborted) progTxt.textContent = `SPOTIFY IMPORT ERROR: ${err.message}`;
       } finally {
         stopBtn.classList.add('hidden');
         buildBtn.disabled = false;
+      }
+    };
+
+    const applyVocalSpotifyFilterUI = () => {
+      if (activeTab !== 'spotify') return;
+      const st = document.getElementById('vsong-status');
+      currentSongs = getFilteredVocalSpotifySongs();
+      renderSongRows(currentSongs);
+      if (spotifyVocalSongs.length && !currentSongs.length) {
+        st.textContent = 'NO VOCAL TRACKS MATCHED THAT FILTER — TRY "ALL VOCALS".';
+        st.classList.remove('hidden');
+      } else if (spotifyVocalSongs.length) {
+        st.classList.add('hidden');
       }
     };
 
@@ -2511,11 +2686,41 @@
       const txt = document.getElementById('vspotify-paste-area').value;
       if (txt.trim()) runVocalSpotify(txt);
     });
-    document.getElementById('vspotify-filter-input').addEventListener('input', () => {
-      if (activeTab === 'spotify') {
-        currentSongs = getFilteredVocalSpotifySongs();
-        renderSongRows(currentSongs);
-      }
+    document.getElementById('vspotify-filter-input').addEventListener('input', applyVocalSpotifyFilterUI);
+    document.getElementById('vspotify-filter-diff').addEventListener('change', applyVocalSpotifyFilterUI);
+    document.getElementById('vspotify-pitch-diff').addEventListener('change', (e) => {
+      settings.difficulty = e.target.value;
+      saveSettings();
+      syncSettingsDOM();
+    });
+    document.getElementById('vsetup-difficulty').addEventListener('change', (e) => {
+      settings.difficulty = e.target.value;
+      saveSettings();
+      syncSettingsDOM();
+    });
+    document.getElementById('vspotify-saved-select').addEventListener('change', (e) => {
+      const found = savedVocalSpotifyPlaylists.find((p) => p.id === e.target.value);
+      if (!found) return;
+      activeVocalSpotifyId = found.id;
+      spotifyVocalSongs = found.songs;
+      spotifyVocalTitle = found.title;
+      if (found.url) document.getElementById('vspotify-url-input').value = found.url;
+      saveVocalSpotifyLibrary();
+      syncVocalSpotifyMetaUI();
+      applyVocalSpotifyFilterUI();
+      if (currentSongs[0]) selectSong(currentSongs[0]);
+    });
+    document.getElementById('vbtn-spotify-delete').addEventListener('click', () => {
+      if (!activeVocalSpotifyId) return;
+      savedVocalSpotifyPlaylists = savedVocalSpotifyPlaylists.filter((p) => p.id !== activeVocalSpotifyId);
+      const nextPl = savedVocalSpotifyPlaylists[0] || null;
+      activeVocalSpotifyId = nextPl ? nextPl.id : '';
+      spotifyVocalSongs = nextPl ? nextPl.songs : [];
+      spotifyVocalTitle = nextPl ? nextPl.title : '';
+      document.getElementById('vspotify-url-input').value = nextPl?.url || '';
+      saveVocalSpotifyLibrary();
+      syncVocalSpotifyMetaUI();
+      switchTab('spotify');
     });
     for (const spChip of document.querySelectorAll('.vspotify-chip')) {
       spChip.addEventListener('click', () => {
@@ -2525,7 +2730,7 @@
       });
     }
 
-    // Search & Chips
+    // Search & Chips (Scoped strictly to #vchips-row!)
     document.getElementById('vsearch-form').addEventListener('submit', (e) => {
       e.preventDefault();
       currentQuery = document.getElementById('vsearch-input').value;
@@ -2542,14 +2747,22 @@
       if (activeTab === 'ultrastar') fetchUltraStarVault();
       else fetchEncoreVocals(1);
     });
+    document.getElementById('vfilter-sort').addEventListener('change', () => {
+      if (activeTab === 'encore') fetchEncoreVocals(1);
+    });
 
-    for (const chip of document.querySelectorAll('.preset-chip')) {
+    for (const chip of document.querySelectorAll('#vchips-row .preset-chip')) {
       chip.addEventListener('click', () => {
-        for (const c of document.querySelectorAll('.preset-chip')) c.classList.toggle('active', c === chip);
+        for (const c of document.querySelectorAll('#vchips-row .preset-chip')) c.classList.toggle('active', c === chip);
         currentQuery = chip.dataset.query || '';
         document.getElementById('vsearch-input').value = currentQuery;
         if (chip.dataset.field) {
           document.getElementById('vfilter-field').value = chip.dataset.field;
+        }
+        const sortEl = document.getElementById('vfilter-sort');
+        if (sortEl) {
+          if (chip.dataset.sort) sortEl.value = chip.dataset.sort;
+          else if (!currentQuery) sortEl.value = 'newest';
         }
         fetchEncoreVocals(1);
       });
@@ -2702,6 +2915,7 @@
     ctx2d = canvas.getContext('2d', { alpha: true });
     window.addEventListener('resize', resizeCanvas);
     syncSettingsDOM();
+    syncVocalSpotifyMetaUI();
     wireEvents();
     switchTab('encore');
   }

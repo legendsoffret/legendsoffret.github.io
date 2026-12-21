@@ -73,6 +73,15 @@ body.y2k-vocal-theme.dark-club .lib-tab.active {
   color: #fff;
 }
 
+body.y2k-vocal-theme.dark-club #vsearch-input {
+  background: #05070b;
+  border-color: #2c3a4a;
+  color: var(--paper-bone);
+}
+body.y2k-vocal-theme.dark-club #vsearch-input:focus {
+  border-color: var(--vocal-cyan);
+}
+
 .vocal-topbar {
   border-bottom-color: var(--vocal-cyan);
 }
