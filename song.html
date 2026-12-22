@@ -73,7 +73,7 @@
       </button>
       <button id="btn-mic-settings" class="amp-btn">
         <svg class="ico"><use href="#ico-amp"/></svg>
-        <span>MIC &amp; FX MIX</span>
+        <span>MICS &amp; FX</span>
       </button>
     </div>
   </header>
@@ -251,7 +251,7 @@
 
           <div id="mic2-monitor-row" class="mic2-mon-wrap hidden">
             <div class="mic-mon-top mic2-top">
-              <span id="mic2-status-badge" class="mic-status-badge p2">P2 MIC: CLICK "MIC &amp; FX MIX"</span>
+              <span id="mic2-status-badge" class="mic-status-badge p2">P2 MIC: CLICK "MICS &amp; FX"</span>
               <strong id="mic2-live-note" class="mic-live-note p2">R-SHIFT HUM</strong>
             </div>
             <div class="mic-vu-track">
@@ -573,37 +573,29 @@
       <div class="modal-header">
         <div>
           <h2>MICROPHONES, REVERB &amp; AMP FX</h2>
-          <p class="modal-sub">DUAL SINGSTAR MICS, ZERO-LATENCY LIVE OUTPUT, HALL REVERB &amp; GARAGE AMP / RADIO FX.</p>
+          <p class="modal-sub">PS3 SINGSTAR USB OR TWO SEPARATE MICS • DUEL &amp; CO-OP</p>
         </div>
         <button id="vbtn-close-settings" class="modal-close-btn">X</button>
       </div>
 
       <div class="settings-grid">
-        <!-- Player 1 & Player 2 Microphone Selectors -->
-        <div class="setting-block two-sliders">
-          <div>
-            <div class="setting-head">
-              <label for="mic-device-select">PLAYER 1 MIC (CYAN)</label>
-            </div>
-            <div class="pause-sec-row">
-              <select id="mic-device-select" class="gh-select full">
-                <option value="">DEFAULT SYSTEM MICROPHONE</option>
-              </select>
-              <button type="button" id="vbtn-test-mic" class="gh-stamp-btn">LINK P1</button>
-            </div>
-          </div>
-
-          <div>
-            <div class="setting-head">
-              <label for="mic2-device-select">PLAYER 2 MIC (CRIMSON — DUEL / CO-OP)</label>
-            </div>
-            <div class="pause-sec-row">
-              <select id="mic2-device-select" class="gh-select full">
-                <option value="none">NONE (KEYBOARD R-SHIFT HUM)</option>
-                <option value="stereo_split">SINGSTAR STEREO USB (P1=L / P2=R)</option>
-              </select>
-              <button type="button" id="vbtn-test-mic2" class="gh-stamp-btn">LINK P2</button>
-            </div>
+        <div class="setting-block mic-routing">
+          <div class="setting-head"><label for="mic-device-select">P1 • MICROPHONE OR PS3 SINGSTAR USB ADAPTER</label></div>
+          <select id="mic-device-select" class="gh-select full"><option value="">System default</option></select>
+          <div class="mic-vu-track"><progress id="mic-level-0" max="1" value="0" aria-label="P1 level"></progress></div>
+          <small id="mic-link-0" role="status">P1 off</small>
+          <div class="setting-head"><label for="mic2-device-select">P2 • DUEL / CO-OP</label></div>
+          <select id="mic2-device-select" class="gh-select full">
+            <option value="none">Off / Right Shift</option>
+            <option value="stereo_split">PS3 SingStar USB • stereo split</option>
+          </select>
+          <div class="mic-vu-track"><progress id="mic-level-1" max="1" value="0" aria-label="P2 level"></progress></div>
+          <small id="mic-link-1" role="status">P2 off</small>
+          <label id="mic-swap-row" hidden><input type="checkbox" id="mic-swap" /> Swap left and right (default P1 left, P2 right)</label>
+          <small id="mic-route-help">Choose a second mic or the stereo adapter for Duel and Co-op.</small>
+          <div class="pause-sec-row">
+            <button type="button" class="gh-stamp-btn" id="mic-connect">CONNECT P1</button>
+            <button type="button" class="amp-btn" id="mic-stop">DISCONNECT</button>
           </div>
         </div>
 

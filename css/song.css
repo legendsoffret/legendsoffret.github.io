@@ -698,3 +698,13 @@ a.amp-btn {
   flex-wrap: wrap;
   gap: 8px;
 }
+
+/* Legends of Song input check */
+.mic-routing small { color: var(--paper-aged); overflow-wrap: anywhere; font-size: 13px; }
+.mic-routing .setting-head { margin: 4px 0 0; }
+.mic-routing select { min-width: 0; max-width: 100%; }
+.mic-routing .mic-vu-track { height: 9px; }
+.mic-routing progress { display: block; width: 100%; height: 100%; accent-color: #22d6e8; }
+.mic-routing #mic-level-1 { accent-color: #ff334b; }
+.mic-routing #mic-swap-row { color: var(--paper-aged); font-size: 14px; }
+.mic-routing .pause-sec-row { flex-wrap: wrap; margin-top: 6px; }

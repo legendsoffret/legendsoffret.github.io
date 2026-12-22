@@ -189,7 +189,7 @@
 
     guitarTilt: 0,
 
-    vocalOpen: 0,
+    vocalOpen: 0, vocalRound: 0,
     vocalPitchNorm: 0.5,
     vocalActiveSmooth: 0,
     spWasActive: false,
@@ -906,19 +906,19 @@
         for(let i=0;i<6;i++) tube(root,.011,h,chrome,x+Math.sin(i*1.047)*rad,y-h/2,z+Math.cos(i*1.047)*rad);
         tube(m,rad-.009,.012,ivory,0,0,0);
       }
-      pieces[name]={mesh:m,cymbal,time:-99,point:new THREE.Vector3(x*.85,y,z-rad*.33)};
+      pieces[name]={mesh:m,cymbal,time:-99,point:new THREE.Vector3(x*.85,y,z+rad*(['hat','snare','floor'].includes(name)?.33:-.16))};
     }
-    surface('snare',.15,.751,.567,.209,.144);
+    surface('snare',.15,.751,.596,.209,.144);
     surface('high',.163,1.012,.854,.176,.216);
     surface('mid',-.246,.99,.865,.201,.226);
-    surface('floor',-.528,.689,.45,.243,.39);
-    surface('hat',.564,.918,.442,.199,0,true);
+    surface('floor',-.528,.689,.563,.243,.39);
+    surface('hat',.564,.918,.586,.199,0,true);
     surface('ride',-.65,1.204,.709,.273,0,true);
     surface('crash',.731,1.25,.78,.245,0,true);
     const wood=toonMat(0xe9b775);
     r.sticks=[-1,1].map(s=>({
       mesh:part(root,new THREE.CylinderGeometry(.013,.007,.456,8),wood,0,0,0),
-      arm:s<0?r.right:r.left, rest:s<0?'mid':'snare', point:new THREE.Vector3()
+      arm:s<0?r.right:r.left, rest:s<0?'mid':'high', point:new THREE.Vector3()
     }));
   }
 
@@ -928,10 +928,11 @@
     for(const hit of hits) {
       const name=(hit.tom?['kick','snare','high','mid','floor']:['kick','snare','hat','ride','crash'])[hit.lane];
       if(!name) continue;
-      const e={t:hit.t,name,stick:name==='kick'?-1:['snare','high','crash'].includes(name)?1:0};
+      const e={t:hit.t,name,stick:name==='kick'?-1:['snare','high','hat','crash'].includes(name)?1:0};
       if(prev && e.t===prev.t && e.stick>=0 && e.stick===prev.stick) {
-        if(e.name==='snare') prev.stick=0;
-        else e.stick=1-e.stick;
+        const order=['ride','floor','mid','snare','high','hat','crash'];
+        prev.stick=Number(order.indexOf(prev.name)>order.indexOf(name));
+        e.stick=1-prev.stick;
       }
       if(e.stick>=0) prev=e;
       events.push(e);
@@ -939,7 +940,7 @@
     return events;
   }
 
-  function animateDrums(t,energy) {
+  function animateDrums(t,energy,drumBeat,dt) {
     const {pieces,sticks}=drummer;
     const hits=songData.drumHits;
     if(hits.length) {
@@ -952,10 +953,10 @@
       if(energy.kick>.45 && t-pieces.kick.time>.36) pieces.kick.time=t;
       if(energy.mid>.25 && t-pieces.snare.time>.42 && Math.abs(anim.beatPhase-.5)<.065) {
         pieces.snare.time=t;
-        sticks[1].last={name:'snare',t};
+        sticks[0].last={name:'snare',t};
       } else if(energy.high>.28 && t-pieces.hat.time>.22) {
         pieces.hat.time=t;
-        sticks[0].last={name:'hat',t};
+        sticks[1].last={name:'hat',t};
       }
     }
     for(const name in pieces) {
@@ -969,6 +970,9 @@
         p.mesh.rotation.x=.175*Math.cos(age*46)*Math.sqrt(impulse);
       } else p.mesh.position.y=p.point.y-.017*impulse;
     }
+    // Solve the arms in this frame's seated pose, including immediately
+    // after a cast swap or a seek.
+    StageBand.pose(drummer,t,drumBeat,dt,.7,0,anim.kickPulse);
     for(let i=0;i<2;i++) {
       const stick=sticks[i], prev=stick.last;
       let next=null;
@@ -980,6 +984,8 @@
       const lift=Math.min(1,age/.08,wait/.115);
       const travel=next?1-Math.min(1,wait/Math.min(.2,age+wait)):0;
       stick.point.copy(pieces[prev?prev.name:stick.rest].point);
+      const recover=Math.max(0,Math.min(1,(age-.12)/.32));
+      stick.point.lerp(pieces[stick.rest].point,recover*recover*(3-2*recover));
       if(next) stick.point.lerp(pieces[next.name].point,travel*travel*(3-2*travel));
       StageBand.strike(stick.arm,stick.mesh,stick.point,Math.sin(lift*1.57)*(.43+.28*Math.exp(-age*7)));
     }
@@ -1247,7 +1253,7 @@
         alpha: false,
         powerPreference: 'high-performance'
       });
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+      renderer.setPixelRatio(stageResolution());
       renderer.setSize(window.innerWidth, window.innerHeight, false);
       if (THREE.sRGBEncoding) renderer.outputEncoding = THREE.sRGBEncoding;
 
@@ -1266,10 +1272,16 @@
     }
   }
 
+  // Keep the 3D layer slightly soft at high display resolutions. The
+  // highway, pitch staff, lyrics and interface keep native resolution.
+  function stageResolution() {
+    return Math.min(window.devicePixelRatio || 1, 576/Math.max(1,window.innerHeight),1024/Math.max(1,window.innerWidth));
+  }
   function handleResize() {
     if (!initialized || !renderer || !camera) return;
     const w = window.innerWidth;
     const h = Math.max(1, window.innerHeight);
+    renderer.setPixelRatio(stageResolution());
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
@@ -1421,6 +1433,28 @@
     let cnt = 0;
     for (let i = lo; i < arr.length && arr[i][timeKey] <= endSec; i++) cnt++;
     return cnt;
+  }
+
+  // Map chart syllables to five approximate mouth shapes. No phonetic
+  // data is required. With only a microphone, its envelope drives the jaw.
+  const vowels={a:[.97,.05],e:[.62,0],i:[.38,0],o:[.82,.77],u:[.48,1]};
+  function articulation(t) {
+    const notes=songData.vocalNotes.length?songData.vocalNotes:songData.lyrics;
+    let lo=0, hi=notes.length;
+    while(lo<hi) {
+      const m=(lo+hi)>>1;
+      if((notes[m].startTime??notes[m].time)<=t+.025) lo=m+1;
+      else hi=m;
+    }
+    const note=notes[lo-1];
+    if(!note || t>note.endTime) return null;
+    let token=note;
+    for(const word of note.tokens||[]) {
+      if(word.time>t+.025) break;
+      token=word;
+    }
+    const vowel=String(token.lyric||token.text||'').toLowerCase().match(/[aeiou]/);
+    return vowel?vowels[vowel[0]]:null;
   }
 
   function isVocalsActiveAt(t, liveVocalRms) {
@@ -1598,7 +1632,7 @@
       anim.vocalActiveSmooth=0;
       anim.spWasActive=false;
       anim.wasSinging=false;
-      anim.vocalOpen=0;
+      anim.vocalOpen=anim.vocalRound=0;
       anim.guitarTilt=0;
       guitarist.slide=bassist.slide=null;
       for(const player of [guitarist,bassist]) {
@@ -1647,7 +1681,6 @@
       anim.beatPhase = ((songTime / beatSec) % 1 + 1) % 1;
     }
 
-    animateDrums(songTime,energy);
     const decay=(v,speed)=>v*Math.exp(-safeDt*speed);
     const ease=(v,target,speed)=>target+decay(v-target,speed);
     const beat=bl.length>=2 && lastBeatIndex>=0 && lastBeatIndex<bl.length-1
@@ -1684,15 +1717,18 @@
     strings(guitarist,songData.guitarNotes,false);
     strings(bassist,songData.bassNotes,true);
     const vocalNow=isVocalsActiveAt(songTime,liveVocalRms);
+    const shape=vocalNow && articulation(songTime);
     const mouth=liveVocalRms>.035?Math.min(1,liveVocalRms*6.2):
-      vocalNow ? 0.52+.38*Math.sin(songTime*14.5):0;
+      shape ? shape[0] : vocalNow ? .51+.29*Math.sin(songTime*14.5):0;
+    anim.vocalRound=ease(anim.vocalRound,shape?shape[1]:0,22);
     anim.vocalOpen=ease(anim.vocalOpen,mouth,22);
     anim.vocalPitchNorm=ease(anim.vocalPitchNorm,liveVocalPitch>36?
       Math.max(0,Math.min(1,(liveVocalPitch-48)/28)):.5+.25*Math.sin(songTime*2.4),9);
     anim.vocalActiveSmooth=ease(anim.vocalActiveSmooth,vocalNow?1:0,6);
     StageBand.pose(vocalist,songTime,beat,safeDt,anim.vocalActiveSmooth,0,0);
-    StageBand.sing(vocalist,songTime,beat,anim.vocalActiveSmooth,anim.vocalOpen,anim.vocalPitchNorm);
-    StageBand.pose(drummer,songTime,beat,safeDt,.7,0,anim.kickPulse);
+    animateDrums(songTime,energy,beat,safeDt);
+    StageBand.sing(vocalist,songTime,beat,anim.vocalActiveSmooth,anim.vocalOpen,anim.vocalPitchNorm,anim.vocalRound);
+
 
     // Speaker grills subtly pump with the kick drum!
     const cabPump = 1 + anim.kickPulse * 0.022;

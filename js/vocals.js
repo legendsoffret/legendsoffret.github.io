@@ -54,6 +54,7 @@
     difficulty: 'medium',
     partyMode: 'solo',   // 'solo' | 'duel' | 'coop'
     darkClubTheme: true, // Darker Y2K grunge club palette by default
+    swapMics: false,
     deviceId: '',
     device2Id: 'none',   // 'none' | 'stereo_split' | <deviceId>
     micMonitor: false,   // Live mic pass-through to speakers/headphones
@@ -419,7 +420,7 @@
       splitter = audioCtx.createChannelSplitter(2);
       mediaSourceNode.connect(splitter);
       inputTap = audioCtx.createGain();
-      // Connect requested stereo side (0 = Left Blue Mic, 1 = Right Red Mic); fallback to ch 0 if mono
+      // Connect requested stereo side (0 = Left Blue Mic, 1 = Right Red Mic); mono is rejected before routing
       splitter.connect(inputTap, stereoChannel);
     }
 
@@ -634,159 +635,147 @@
 
   /* ==================== DUAL MICROPHONE HARDWARE & YIN PITCH DETECTION ==================== */
 
-  async function refreshMicDeviceList() {
-    const sel1 = document.getElementById('mic-device-select');
-    const sel2 = document.getElementById('mic2-device-select');
-    if (!sel1 || !navigator.mediaDevices?.enumerateDevices) return;
+  const micEl = id => document.getElementById(id);
+  let micGeneration = 0;
+  let micListRevision = 0;
+
+  async function refreshMicDeviceList(preserve = false) {
+    const first = micEl('mic-device-select'), second = micEl('mic2-device-select');
+    if (!first || !second || !navigator.mediaDevices?.enumerateDevices) return;
+    const revision = ++micListRevision;
     try {
-      const devs = await navigator.mediaDevices.enumerateDevices();
-      const mics = devs.filter((d) => d.kind === 'audioinput');
-
-      const opts1 = [`<option value="">DEFAULT SYSTEM MICROPHONE</option>`];
-      const opts2 = [
-        `<option value="none">NONE (KEYBOARD R-SHIFT HUM)</option>`,
-        `<option value="stereo_split">SINGSTAR STEREO USB ADAPTER (P1=LEFT / P2=RIGHT)</option>`
-      ];
-
-      mics.forEach((m, idx) => {
-        const lbl = (m.label || `MICROPHONE ${idx + 1}`).toUpperCase();
-        const id = escapeHtml(m.deviceId);
-        opts1.push(`<option value="${id}">${escapeHtml(lbl)}</option>`);
-        opts2.push(`<option value="${id}">${escapeHtml(lbl)}</option>`);
-      });
-
-      sel1.innerHTML = opts1.join('');
-      if (settings.deviceId && mics.some((m) => m.deviceId === settings.deviceId)) {
-        sel1.value = settings.deviceId;
+      const devices = await navigator.mediaDevices.enumerateDevices();
+      if (revision !== micListRevision) return;
+      const inputs = devices.filter(d => d.kind === 'audioinput' && d.deviceId);
+      const ids = preserve ? [first.value, second.value] : [settings.deviceId, settings.device2Id];
+      first.replaceChildren(new Option('System default', ''));
+      second.replaceChildren(new Option('Off / Right Shift', 'none'), new Option('PS3 SingStar USB • stereo split', 'stereo_split'));
+      for (const [i, input] of inputs.entries()) {
+        const name = input.label || 'Microphone ' + (i + 1);
+        first.add(new Option(name, input.deviceId));
+        second.add(new Option(name, input.deviceId));
       }
-
-      if (sel2) {
-        sel2.innerHTML = opts2.join('');
-        if (
-          settings.device2Id === 'none' ||
-          settings.device2Id === 'stereo_split' ||
-          mics.some((m) => m.deviceId === settings.device2Id)
-        ) {
-          sel2.value = settings.device2Id;
+      for (const [i, select] of [first, second].entries()) {
+        if (ids[i] && !Array.from(select.options).some(o => o.value === ids[i])) {
+          select.add(new Option('Saved input unavailable', ids[i]));
         }
+        select.value = ids[i];
       }
-    } catch (_) {}
+      if (!preserve) micEl('mic-swap').checked = Boolean(settings.swapMics);
+      syncMicChoice();
+    } catch (err) {
+      micEl('mic-route-help').textContent = 'Could not list audio inputs. Check browser microphone permission.';
+    }
   }
 
-  function buildMicConstraints(devId, wantStereoSplit) {
-    // Low-latency direct DSP mode disables 60ms OS WebRTC AEC/AGC buffering for instant voice output!
-    const direct = settings.lowLatencyMic || wantStereoSplit;
-    const c = {
-      echoCancellation: !direct,
-      noiseSuppression: !direct,
-      autoGainControl: !direct,
-      latency: 0
-    };
-    if (wantStereoSplit) {
-      c.channelCount = { ideal: 2 };
-    }
+  function syncMicChoice() {
+    const mode = micEl('mic2-device-select').value;
+    const split = mode === 'stereo_split';
+    micEl('mic-swap-row').hidden = !split;
+    micEl('mic-connect').textContent = mode === 'none' ? 'CONNECT P1' : 'CONNECT BOTH';
+    micEl('mic-route-help').textContent = split
+      ? 'Select the USB adapter for P1. Set its recording format to 2 channels. Speak into each mic separately and check the two meters.'
+      : 'For Duel or Co-op select two different inputs. If names are hidden, connect the default mic first to allow access.';
+  }
+
+  function buildMicConstraints(devId, split) {
+    const direct = settings.lowLatencyMic || split;
+    const c = { echoCancellation: !direct, noiseSuppression: !direct, autoGainControl: !direct, latency: 0 };
+    if (split) c.channelCount = { exact: 2 };
     if (devId) c.deviceId = { exact: devId };
     return c;
   }
 
-  function teardownSingerMic(idx) {
-    const s = singers[idx];
-    if (s.strip) {
-      s.strip.disconnect();
-      s.strip = null;
+  function stopMics() {
+    ++micGeneration;
+    for (const [idx,s] of singers.entries()) {
+      s.strip?.disconnect();
+      if (s.stream && !s.sharedStream) s.stream.getTracks().forEach(t => t.stop());
+      s.stream = s.strip = s.lastValidVoice = null;
+      s.active = s.sharedStream = s.humHeld = false;
+      s.pitchHistory.length = 0;
+      s.voice = { voiced:false, rms:0, freqHz:0, midiFloat:0, noteLabel:'—' };
+      setMicStatusDOM(idx, idx ? 'P2 OFF • RIGHT SHIFT' : 'P1 OFF • ENABLE MIC', false);
     }
-    if (s.stream && !s.sharedStream) {
-      s.stream.getTracks().forEach((t) => t.stop());
-    }
-    s.stream = null;
-    s.sharedStream = false;
-    s.active = false;
+    updateMicTunerDOM();
   }
 
-  async function enableMicrophone(explicitDevice1Id) {
-    const audioCtx = window.AudioEngine.ensureContext();
-    if (!navigator.mediaDevices?.getUserMedia) {
-      setMicStatusDOM(0, 'MIC BLOCKED ON INSECURE ORIGIN — USE HTTPS OR LOCALHOST', false);
-      return false;
-    }
-
+  async function enableMicrophone() {
+    stopMics();
+    const generation = micGeneration;
+    const first = settings.deviceId, second = settings.device2Id;
+    const split = second === 'stereo_split';
+    const pair = second && second !== 'none' && !split;
+    const streams = [];
+    let player = 0;
     try {
-      const wantStereoSplit = settings.device2Id === 'stereo_split';
-      if (wantStereoSplit) teardownSingerMic(1);
-      teardownSingerMic(0);
-
-      const devId = explicitDevice1Id !== undefined ? explicitDevice1Id : settings.deviceId;
-      const stream1 = await navigator.mediaDevices.getUserMedia({
-        audio: buildMicConstraints(devId, wantStereoSplit)
-      });
-      await refreshMicDeviceList();
-
-      const src1 = audioCtx.createMediaStreamSource(stream1);
-      singers[0].stream = stream1;
-      singers[0].sharedStream = false;
-      singers[0].strip = createPlayerAudioStrip(audioCtx, src1, wantStereoSplit ? 0 : null);
-      singers[0].active = true;
-
-      const lbl1 = (stream1.getAudioTracks()[0]?.label || 'MIC 1 LIVE').toUpperCase();
-      setMicStatusDOM(0, wantStereoSplit ? `P1 (LEFT CH): ${lbl1}` : `P1 LIVE: ${lbl1}`, true);
-
-      // If SingStar Stereo USB Split is selected, wire Player 2 to Right Channel (ch 1) of stream1!
-      if (wantStereoSplit) {
-        singers[1].stream = stream1;
-        singers[1].sharedStream = true;
-        singers[1].strip = createPlayerAudioStrip(audioCtx, src1, 1);
-        singers[1].active = true;
-        setMicStatusDOM(1, `P2 (RIGHT CH): ${lbl1}`, true);
-      } else if (settings.device2Id && settings.device2Id !== 'none') {
-        await enableSecondMicrophone(settings.device2Id);
+      if (!navigator.mediaDevices?.getUserMedia) throw Error('Use HTTPS or localhost for microphone access.');
+      if (pair && first === second) throw Error('Choose two different microphones or PS3 SingStar USB.');
+      const ctx = window.AudioEngine.ensureContext();
+      if (ctx.state === 'suspended') await ctx.resume();
+      const tracks = [];
+      for (const id of pair ? [first, second] : [first]) {
+        if (generation !== micGeneration) return false;
+        player = streams.length;
+        setMicStatusDOM(player, 'Connecting…', false);
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: buildMicConstraints(id, split) });
+        streams.push(stream);
+        if (generation !== micGeneration) return false;
+        const track = stream.getAudioTracks()[0];
+        if (!track || track.readyState === 'ended') throw Error('No active audio track. Reconnect your microphone.');
+        tracks.push(track);
+        track.addEventListener('ended', () => {
+          if (generation !== micGeneration) return;
+          stopMics();
+          setMicStatusDOM(0, 'Input disconnected. Reconnect the microphones.', false);
+          refreshMicDeviceList();
+        });
       }
-
-      return true;
+      const info = tracks.map(t => t.getSettings?.() || {});
+      if (split && info[0].channelCount !== 2) {
+        throw Error('Stereo unavailable. Set the adapter to 2 channels in system sound settings and reconnect.');
+      }
+      if (pair && ((info[0].deviceId && info[0].deviceId === info[1].deviceId) ||
+          (info[0].groupId && info[0].groupId === info[1].groupId &&
+            [first,second].some(id => !id || id === 'default' || id === 'communications')))) {
+        throw Error('Both inputs point to the same mic. Select two distinct devices.');
+      }
+      const sources = streams.map(s => ctx.createMediaStreamSource(s));
+      for (let i=0; i<(split || pair ? 2 : 1); i++) {
+        const index = split ? 0 : i;
+        const channel = split ? (settings.swapMics ? 1-i : i) : null;
+        const s = singers[i];
+        s.stream = streams[index];
+        s.sharedStream = split && i === 1;
+        s.strip = createPlayerAudioStrip(ctx, sources[index], channel);
+        s.active = true;
+        const side = split ? (channel ? ' R' : ' L') : '';
+        setMicStatusDOM(i, 'P' + (i+1) + side + ' • ' + (tracks[index].label || 'Live'), true);
+      }
+      await refreshMicDeviceList();
+      return generation === micGeneration;
     } catch (err) {
-      console.warn('Mic 1 access error:', err);
-      singers[0].active = false;
-      setMicStatusDOM(0, 'P1 MIC OFF (ENABLE MIC OR HOLD SPACE TO TEST)', false);
+      if (generation !== micGeneration) return false;
+      stopMics();
+      const message = err.name === 'NotAllowedError' ? 'Allow microphone access in your browser.'
+        : split && err.name === 'OverconstrainedError' && err.constraint !== 'deviceId'
+        ? 'Select the SingStar adapter and enable 2-channel recording in system sound settings.'
+        : err.name === 'Error' ? err.message : 'P' + (player+1) + ' unavailable. Check the device and reconnect.';
+      setMicStatusDOM(0, message, false);
+      if (pair || split) setMicStatusDOM(1, 'P2 OFF • CHECK INPUTS', false);
       return false;
-    }
-  }
-
-  async function enableSecondMicrophone(explicitDevice2Id) {
-    const audioCtx = window.AudioEngine.ensureContext();
-    const dev2 = explicitDevice2Id !== undefined ? explicitDevice2Id : settings.device2Id;
-
-    if (!dev2 || dev2 === 'none') {
-      teardownSingerMic(1);
-      setMicStatusDOM(1, 'P2: KEYBOARD R-SHIFT HUM (OR SELECT MIC 2)', false);
-      return false;
-    }
-
-    if (dev2 === 'stereo_split') {
-      return enableMicrophone(settings.deviceId);
-    }
-
-    try {
-      teardownSingerMic(1);
-      const stream2 = await navigator.mediaDevices.getUserMedia({
-        audio: buildMicConstraints(dev2, false)
-      });
-      const src2 = audioCtx.createMediaStreamSource(stream2);
-      singers[1].stream = stream2;
-      singers[1].sharedStream = false;
-      singers[1].strip = createPlayerAudioStrip(audioCtx, src2, null);
-      singers[1].active = true;
-
-      const lbl2 = (stream2.getAudioTracks()[0]?.label || 'MIC 2 LIVE').toUpperCase();
-      setMicStatusDOM(1, `P2 LIVE: ${lbl2}`, true);
-      return true;
-    } catch (err) {
-      console.warn('Mic 2 access error:', err);
-      singers[1].active = false;
-      setMicStatusDOM(1, 'P2 MIC ERROR — PICK DISTINCT USB MIC OR STEREO SPLIT', false);
-      return false;
+    } finally {
+      for (const stream of streams) {
+        if (!singers.some(s => s.stream === stream)) {
+          stream.getTracks().forEach(t => { if (t.readyState !== 'ended') t.stop(); });
+        }
+      }
     }
   }
 
   function setMicStatusDOM(idx, text, isLive) {
+    const status = micEl('mic-link-' + idx);
+    if (status) status.textContent = text;
     if (idx === 0) {
       const badge = document.getElementById('mic-status-badge');
       if (badge) {
@@ -950,6 +939,10 @@
   }
 
   function updateMicTunerDOM() {
+    for (const [i,s] of singers.entries()) {
+      const meter = micEl('mic-level-' + i);
+      if (meter) meter.value = s.active ? Math.min(1, Math.sqrt(s.voice.rms)*2.45) : 0;
+    }
     const p1 = singers[0].voice;
     const vu1 = document.getElementById('mic-vu-fill');
     if (vu1) vu1.style.width = `${Math.min(100, Math.round(Math.sqrt(p1.rms) * 245))}%`;
@@ -1268,11 +1261,9 @@
 
     try {
       window.AudioEngine.ensureContext();
-      if (!singers[0].active) {
+      if (!singers[0].active || (settings.partyMode !== 'solo' &&
+          !singers[1].active && settings.device2Id !== 'none')) {
         await enableMicrophone();
-      }
-      if (settings.partyMode !== 'solo' && !singers[1].active && settings.device2Id !== 'none') {
-        await enableSecondMicrophone(settings.device2Id);
       }
 
       let pkg = loadedPackage;
@@ -2531,16 +2522,16 @@
     document.getElementById('vbtn-done-settings').addEventListener('click', () => {
       document.getElementById('vmodal-settings').classList.add('hidden');
     });
-    document.getElementById('vbtn-test-mic').addEventListener('click', () => {
-      settings.deviceId = document.getElementById('mic-device-select').value;
+    micEl('mic2-device-select').addEventListener('change', syncMicChoice);
+    micEl('mic-connect').addEventListener('click', () => {
+      settings.deviceId = micEl('mic-device-select').value;
+      settings.device2Id = micEl('mic2-device-select').value;
+      settings.swapMics = micEl('mic-swap').checked;
       saveSettings();
-      enableMicrophone(settings.deviceId);
+      enableMicrophone();
     });
-    document.getElementById('vbtn-test-mic2').addEventListener('click', () => {
-      settings.device2Id = document.getElementById('mic2-device-select').value;
-      saveSettings();
-      enableSecondMicrophone(settings.device2Id);
-    });
+    micEl('mic-stop').addEventListener('click', stopMics);
+    navigator.mediaDevices?.addEventListener?.('devicechange', () => refreshMicDeviceList(true));
 
     // Party Mode Selector (SOLO / DUEL / CO-OP)
     for (const btn of document.querySelectorAll('.vmode-btn')) {
@@ -2565,7 +2556,7 @@
     document.getElementById('vopt-lowlat-chk').addEventListener('change', (e) => {
       settings.lowLatencyMic = e.target.checked;
       saveSettings();
-      if (singers[0].active) enableMicrophone(settings.deviceId);
+      if (singers[0].active) enableMicrophone();
     });
 
     // On-Stage 1-Click Quick Switches
@@ -2994,7 +2985,7 @@
 
     // Live Lobby Tuner Poll
     setInterval(() => {
-      if (!gameActive && (singers[0].active || singers[1].active)) {
+      if ((!gameActive || gamePaused) && (singers[0].active || singers[1].active)) {
         pollAllSingers(60);
       }
     }, 50);

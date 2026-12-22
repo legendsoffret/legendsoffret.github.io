@@ -85,8 +85,8 @@ for (const [i,name] of names.entries()) {
 const drums = [1,0,4].map(lane => ({lane,t:1}));
 stage.setSongData({parsedChart:{bandCues:{drums}}});
 stage.renderFrame({songTime:1});
-checkTip('snare',sticks[1]);
-checkTip('crash',sticks[0]);
+checkTip('snare',sticks[0]);
+checkTip('crash',sticks[1]);
 stage.renderFrame({songTime:.1});
 assert(Object.values(pieces).every(p => p.time<0));
 const notes = lane => ({notes:[{time:0,lanes:[lane]}]});
@@ -152,10 +152,56 @@ for (const mode of ['lead','voice','off']) {
     for(let i=0;i<32;i++) {
       stage.renderFrame({songTime:i/16,dt:1/16,soloActive:true,spActive:i>15});
       checkHands(original.lead);
+      if(mode!=='off') {
+        const {top,mid,end,elbowWeb}=original[mode].right;
+        assert(elbowWeb);
+        const point=b=>b.getWorldPosition(new THREE.Vector3());
+        const outside=point(mid).sub(point(top).lerp(point(end),.5)).normalize();
+        for(const link of [top,mid]){
+          const web=new THREE.Vector3(0,0,1).transformDirection(link.matrixWorld);
+          assert(web.dot(outside)>0,'web facing elbow crease '+mode+' '+i);
+        }
+      }
     }
     for(const role of ['lead','voice','bass','kit']) assert.equal(original[role].guest,role===mode);
   }
 }
+// Check wrist reach throughout drum transitions, including the first
+// frame after replacing a rig. Check fitted bones and syllable articulation.
+for(const genre of ['Punk','Metal','Rock','Goth']) {
+  const pattern=cues.drums.map((hit,i)=>({...hit,t:i*.21}));
+  stage.setSongData({genre,parsedChart:{bandCues:{drums:pattern},
+    vocals:{notes:[{startTime:0,endTime:.5,lyric:'oo'},{startTime:.5,endTime:1,lyric:'ee'}]}}});
+  for(let i=0;i<100;i++){
+    stage.renderFrame({songTime:i/60,dt:1/60});
+    const kit=original.kit;
+    for(const arm of [kit.left,kit.right]){
+      const stick=kit.sticks.find(k=>k.arm===arm).mesh;
+      const at=b=>b.getWorldPosition(new THREE.Vector3());
+      const center=at(arm.grip), wrist=at(arm.end);
+      const shaft=new THREE.Vector3(0,.095,0).applyMatrix4(stick.matrixWorld);
+      assert(center.distanceTo(shaft)<.0001,'stick drift '+genre+' '+i);
+      assert(center.sub(wrist).angleTo(wrist.sub(at(arm.mid)))<.03,'bent wrist '+genre+' '+i);
+      assert(Math.abs(arm.mid.position.y+arm.len)<.001, 'drum reach '+genre+' '+i);
+    }
+    const expression=original.voice.expression.value;
+    if(i===20) assert(expression.w>.7 && expression.z>.7);
+    if(i===50) assert(expression.w<.1 && expression.z<.7);
+  }
+}
+// The same chart should not drive identical poses or a single repeated pluck.
+const shared={expert:{notes:[0,.24,.48,.72].map(time=>({time,lanes:[2]}))}};
+stage.setSongData({parsedChart:{tracks:{guitar:shared,bass:shared}}});
+const alternating=[];
+for(let i=0;i<38;i++){
+  stage.renderFrame({songTime:i*.02,dt:.02});
+  const bass=original.bass, lead=original.lead;
+  if(i===12 || i===24) alternating.push(bass.pluck[0].rotation.x-bass.pluck[1].rotation.x);
+  assert.notEqual(bass.chest.rotation.x,lead.chest.rotation.x);
+  assert.equal(lead.pluck.length,0);
+
+}
+assert(alternating[0]*alternating[1]<0);
 stage.setGuestMode('random');
 for(const [roll,role] of [[.11,'voice'],[.17,'lead'],[.26,null]]) {
   vm.runInContext('Math.random=()=>'+roll,page);
