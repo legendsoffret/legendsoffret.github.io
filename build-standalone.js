@@ -18,6 +18,7 @@ const scripts = [
   'js/sng-loader.js',
   'js/controls.js',
   'js/vendor/three.min.js',
+  'js/stage-band.js',
   'js/stage3d.js',
   'js/renderer.js',
   'js/gameplay.js',
@@ -25,7 +26,12 @@ const scripts = [
 ];
 
 for (const rel of scripts) {
-  const code = fs.readFileSync(path.join(root, rel), 'utf8');
+  let code = fs.readFileSync(path.join(root, rel), 'utf8');
+  if (rel === 'js/stage-band.js') {
+    for (const file of ['assets/stage-faces.jpg','assets/stage-guest.jpg']) {
+      code = code.replace(file, 'data:image/jpeg;base64,' + fs.readFileSync(path.join(root,file)).toString('base64'));
+    }
+  }
   const tag = `<script defer src="${rel}"></script>`;
   // Use function replacer so '$&' or '$$' inside JS strings aren't interpreted as regex tokens
   html = html.replace(tag, () => `<script>\n${code}\n</script>`);

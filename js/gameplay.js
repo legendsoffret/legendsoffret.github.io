@@ -189,7 +189,7 @@
     window.HighwayRenderer.clearEffects();
     window.HighwayRenderer.resize();
     if (window.Stage3D) {
-      window.Stage3D.setSongData({ parsedChart, gameMode: 'fret', activeInstrument: instrument });
+      window.Stage3D.setSongData({ parsedChart, gameMode: 'fret', activeInstrument: instrument, difficulty, genre: songMeta?.genre });
       window.Stage3D.setStageVisible(true);
     }
 

@@ -483,6 +483,23 @@
                 <input type="checkbox" id="chk-3d-band" />
                 <span>3D PS2 BAND</span>
               </label>
+              <label class="stage-band-select" for="stage-lineup">3D LINEUP
+                <select id="stage-lineup" class="gh-select">
+                  <option value="auto">AUTO / SONG GENRE</option>
+                  <option value="goth">VEILBURN / GOTH</option>
+                  <option value="punk">RIOT STATIC / PUNK</option>
+                  <option value="metal">IRONWAKE / METAL</option>
+                  <option value="rock">LOW SAINTS / ROCK</option>
+                </select>
+              </label>
+              <label class="stage-band-select" for="stage-guest">3D GUEST
+                <select id="stage-guest" data-stage-guest class="gh-select">
+                  <option value="off">OFF</option>
+                  <option value="random">MUSTI / RANDOM (25%)</option>
+                  <option value="voice">MUSTI / VOCALS</option>
+                  <option value="lead">MUSTI / GUITAR</option>
+                </select>
+              </label>
             </div>
             <div class="gem-guide-strip" title="Up-Strum and Down-Strum are 100% identical. HOPO and Tap gems don't even require strumming (or you can strum them normally)!">
               <div class="gem-guide-items">
@@ -882,6 +899,14 @@
             </div>
             <input type="range" id="opt-3d-dim" min="0" max="75" step="2" value="28" />
           </div>
+          <label class="stage-band-select" for="opt-stage-guest">3D GUEST
+                <select id="opt-stage-guest" data-stage-guest class="gh-select">
+                  <option value="off">OFF</option>
+                  <option value="random">MUSTI / RANDOM (25%)</option>
+                  <option value="voice">MUSTI / VOCALS</option>
+                  <option value="lead">MUSTI / GUITAR</option>
+                </select>
+              </label>
         </div>
 
         <div class="setting-toggles-grid">
@@ -936,6 +961,7 @@
   <script defer src="js/sng-loader.js"></script>
   <script defer src="js/controls.js"></script>
   <script defer src="js/vendor/three.min.js"></script>
+  <script defer src="js/stage-band.js"></script>
   <script defer src="js/stage3d.js"></script>
   <script defer src="js/renderer.js"></script>
   <script defer src="js/gameplay.js"></script>

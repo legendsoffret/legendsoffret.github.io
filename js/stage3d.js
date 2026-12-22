@@ -18,12 +18,18 @@
 
   const STORAGE_KEY = 'webhero_stage3d_v2';
   const CAM_MODES_AUTO = ['STAGE', 'GUITAR', 'VOCALS', 'DRUMS', 'BASS', 'DUO', 'ARENA'];
-  const CAM_CYCLE_ORDER = ['AUTO', 'GUITAR', 'VOCALS', 'DRUMS', 'BASS', 'SOLO', 'STAGE'];
+  const CAM_CYCLE_ORDER = ['AUTO', 'GUITAR', 'VOCALS', 'DRUMS', 'BASS', 'SOLO', 'STAGE', 'DUO', 'ARENA'];
 
-  let prefs = { enabled: false, dimPct: 28 };
+  const bands = { goth:'Veilburn', punk:'Riot Static', metal:'Ironwake', rock:'Low Saints' };
+  let lineup = 'rock';
+  let prefs = { enabled: false, dimPct: 28, band: 'auto', guest: 'off' };
+  const guestModes = ['off','random','voice','lead'];
+  let guestRole = null;
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
     if (saved && typeof saved === 'object') {
+      if (Object.prototype.hasOwnProperty.call(bands, saved.band)) prefs.band = saved.band;
+      if (guestModes.includes(saved.guest)) prefs.guest = saved.guest;
       if (typeof saved.enabled === 'boolean') prefs.enabled = saved.enabled;
       if (typeof saved.dimPct === 'number' && Number.isFinite(saved.dimPct)) {
         prefs.dimPct = Math.max(0, Math.min(75, Math.round(saved.dimPct)));
@@ -35,6 +41,83 @@
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(prefs));
     } catch (_) {}
+  }
+
+  const selector = document.getElementById('stage-lineup');
+  if (selector) {
+    selector.value = prefs.band;
+    selector.addEventListener('change', () => {
+      prefs.band = selector.value;
+      savePrefs();
+      selectBand(songData.genre);
+    });
+  }
+
+  const guests = document.querySelectorAll?.('[data-stage-guest]') || [];
+  function castGuest() {
+    guestRole = prefs.guest==='off' ? null : prefs.guest;
+    if(guestRole==='random') {
+      const roll = Math.random();
+      guestRole = roll<.125 ? 'voice' : roll<.25 ? 'lead' : null;
+    }
+  }
+  function setGuestMode(mode) {
+    if(!guestModes.includes(mode) || prefs.guest===mode) return;
+    prefs.guest=mode;
+    for(const input of guests) input.value=mode;
+    savePrefs();
+    castGuest();
+    selectBand(songData.genre);
+  }
+  for(const input of guests) {
+    input.value=prefs.guest;
+    input.addEventListener('change',()=>setGuestMode(input.value));
+  }
+  if(prefs.guest!=='random') castGuest();
+
+  function byGenre(genre) {
+    if (/goth|dark[ -]?wave|industrial|post[ -]?punk|coldwave|deathrock|dark ambient/i.test(genre)) return 'goth';
+    if (/metal|thrash|deathcore|grindcore|djent|doom|blackened/i.test(genre)) return 'metal';
+    if (/punk|emo\b|ska\b|hardcore|pop|riot grrrl|new wave/i.test(genre)) return 'punk';
+    return 'rock';
+  }
+
+  function selectBand(genre) {
+    songData.genre=genre;
+    lineup=prefs.band==='auto'?byGenre(genre):prefs.band;
+    if(selector) selector.title='3D BAND / '+bands[lineup].toUpperCase();
+    if(!initialized || !prefs.enabled) return;
+    // Keep the stage, gear and light rig. Release the previous four skins.
+    for(const r of [guitarist,bassist,vocalist,drummer]) {
+      const guest = r.role===guestRole;
+      if(r.style===lineup && r.guest===guest) continue;
+      const next=StageBand.create(r.role,toonGradMap,lineup,guest);
+      r.root.remove(r.hips,r.mesh);
+      r.mesh.geometry.dispose();
+      r.mesh.skeleton.dispose();
+      for(const m of r.mesh.material) {
+        m.map.dispose();
+        m.dispose();
+      }
+      r.root.add(next.hips,next.mesh);
+      Object.assign(r,next,{root:r.root});
+    }
+    drummer.sticks[0].arm=drummer.right;
+    drummer.sticks[1].arm=drummer.left;
+    setFinish();
+  }
+
+  function setFinish() {
+    const color={goth:0x5a092a,metal:0x2d303a,punk:0xba0847,rock:0x8c1210}[lineup];
+    const axe=guitarist.axe;
+    axe.wings.visible=lineup==='metal'||lineup==='rock';
+    axe.carved.visible=!axe.wings.visible;
+    axe.guard.scale.x=axe.wings.visible?1:.72;
+    axe.carved.scale.set(.93,.88,1);
+    axe.children.find(child=>child.userData.headstock).material.color.setHex(color).convertSRGBToLinear();
+    axe.guard.material.color.setHex(lineup==='goth'?0x261926:lineup==='punk'?0xffdfb8:0xe9dabc).convertSRGBToLinear();
+    for(const body of [axe.wings,axe.carved]) body.material.color.setHex(color).convertSRGBToLinear();
+    bassist.axe.children[0].material.color.setHex(lineup==='punk'?0x073839:0x15111b).convertSRGBToLinear();
   }
 
   let initialized = false;
@@ -80,7 +163,7 @@
   let drummer = null;
   let bassist = null;
 
-  // Active song data & cursors for zero-alloc per-frame sync
+  // Active song data & chart cursors
   let songData = {
     gameMode: 'fret',
     activeInstrument: 'guitar',
@@ -103,28 +186,9 @@
   // Animation states (exponential decays)
   const anim = {
     kickPulse: 0,
-    snareHit: 0,
-    hihatHit: 0,
-    tomHitL: 0,
-    tomHitR: 0,
-    floorTomHit: 0,
-    rideHit: 0,
-    crashL: 0,
-    crashR: 0,
-    crashOscL: 0,
-    crashOscR: 0,
-    crashToggle: 0,
-    drumTargetL: 'snare',
-    drumTargetR: 'hihat',
-    guitarStrum: 0,
-    guitarStrumDir: 1,
-    guitarFretTarget: 0.35,
-    guitarFretSmooth: 0.35,
+
     guitarTilt: 0,
-    bassPluck: 0,
-    bassPluckDir: 1,
-    bassFretTarget: 0.30,
-    bassFretSmooth: 0.30,
+
     vocalOpen: 0,
     vocalPitchNorm: 0.5,
     vocalActiveSmooth: 0,
@@ -133,9 +197,6 @@
     spStartedAt: -999,
     beatPhase: 0,
     bpmEst: 124,
-    lastFallbackBeatAt: -10,
-    lastFallbackSnareAt: -10,
-    lastFallbackHatAt: -10,
     lastVocalActiveAt: -10,
     vocalSilentBeforeEnter: true,
     camOverride: 'AUTO',
@@ -144,99 +205,80 @@
     camCutClock: 0,
     camSeed: 0,
     lastCamRotateIdx: 0,
-    lastColorPhase: 0
+    wasSinging: false
   };
 
-  // Pre-allocated math helpers & 2-bone IK scratch objects (zero per-frame allocs)
-  let tmpPos = null;
-  let tmpLook = null;
   let tmpColor = null;
-  let tmpMat = null;
-  let ikDown = null;
-  let ikShoulderPos = null;
-  let ikDiff = null;
-  let ikDir = null;
-  let ikPoleVec = null;
-  let ikBend = null;
-  let ikElbowPos = null;
-  let ikUpperDir = null;
-  let ikForeDir = null;
-  let ikInvQuat = null;
-  let ikFallbackPole = null;
-  let ikWorldPt = null;
-  let ikTarget = null;
-  let ikPole = null;
-  let lastHueTarget = 0;
 
   // Authentic PS2 Concert Camera Presets (Hard-Cut Framing)
   const CAM_PRESETS = {
     STAGE: {
-      pos: [0.0, 1.85, 6.45],
-      look: [0.0, 1.38, -0.75],
-      fov: 46,
+      pos: [-1.42,1.69,5.73],
+      look: [0,1.12,-0.75],
+      fov: 41,
       swayX: 0.16,
       swayY: 0.08,
       dollyZ: -0.35,
       label: 'FULL BAND'
     },
     GUITAR: {
-      pos: [3.25, 1.32, 2.35],
-      look: [2.05, 1.48, -0.25],
-      fov: 40,
+      pos: [2.55,1.31,2.01],
+      look: [2.405,1.32,-0.07],
+      fov: 36,
       swayX: 0.10,
       swayY: 0.06,
       dollyZ: -0.22,
       label: 'GUITAR'
     },
     SOLO: {
-      pos: [2.75, 1.36, 1.28],
-      look: [2.08, 1.28, -0.10],
-      fov: 34,
+      pos: [2.73,1.21,1.50],
+      look: [2.47,1.43,-0.04],
+      fov: 38,
       swayX: 0.07,
       swayY: 0.04,
       dollyZ: -0.12,
       label: 'SOLO'
     },
     VOCALS: {
-      pos: [0.42, 1.56, 2.95],
-      look: [-0.20, 1.62, 0.55],
-      fov: 38,
+      pos: [0.94,1.65,2.28],
+      look: [0.38,1.67,0.66],
+      fov: 36,
       swayX: 0.09,
       swayY: 0.05,
       dollyZ: -0.18,
       label: 'VOCALS'
     },
     DUO: {
-      pos: [-1.45, 1.34, 3.65],
-      look: [1.05, 1.48, 0.10],
-      fov: 43,
+      pos: [0.8,1.3,3.54],
+      look: [1.11,1.42,0.09],
+      fov: 36,
       swayX: 0.12,
       swayY: 0.06,
       dollyZ: -0.22,
       label: 'DUO'
     },
     DRUMS: {
-      pos: [-1.35, 2.48, -0.15],
-      look: [0.05, 1.48, -2.55],
-      fov: 42,
+      pos: [.07,2.77,-1.25],
+      look: [.37,1.54,-2.73],
+      fov: 41,
       swayX: 0.11,
       swayY: 0.06,
       dollyZ: -0.22,
       label: 'DRUMS'
     },
     BASS: {
-      pos: [-3.35, 1.28, 2.38],
-      look: [-2.18, 1.42, -0.35],
-      fov: 40,
+      pos: [-2.16,1.36,2.09],
+      look: [-1.655,1.33,-0.09],
+      fov: 36,
       swayX: 0.10,
       swayY: 0.06,
       dollyZ: -0.20,
       label: 'BASS'
     },
     ARENA: {
-      pos: [4.65, 2.55, 5.75],
-      look: [-0.25, 1.35, -0.95],
-      fov: 48,
+      pos: [3.77,2.76,6.12],
+      look: [0,1.21,-0.85],
+      fov: 43,
       swayX: 0.18,
       swayY: 0.09,
       dollyZ: -0.30,
@@ -269,6 +311,7 @@
     const g = c.getContext('2d');
     drawFn(g, sizeW, sizeH);
     const tex = new THREE.CanvasTexture(c);
+    tex.encoding = THREE.sRGBEncoding;
     tex.wrapS = THREE.RepeatWrapping;
     tex.wrapT = THREE.RepeatWrapping;
     if (repeatX !== 1 || repeatY !== 1) tex.repeat.set(repeatX, repeatY);
@@ -557,31 +600,9 @@
     });
   }
 
-  function createLeatherTexture(baseHex, stripeHex) {
-    return makeCanvasTex(128, 128, (g, w, h) => {
-      g.fillStyle = baseHex;
-      g.fillRect(0, 0, w, h);
-      for (let i = 0; i < 42; i++) {
-        g.strokeStyle = i % 2 ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.24)';
-        g.lineWidth = 1 + (i % 3);
-        g.beginPath();
-        const y = Math.random() * h;
-        g.moveTo(0, y);
-        g.quadraticCurveTo(w * 0.5, y + (Math.random() - 0.5) * 24, w, y + (Math.random() - 0.5) * 14);
-        g.stroke();
-      }
-      if (stripeHex) {
-        g.fillStyle = stripeHex;
-        g.fillRect(w * 0.44, 0, w * 0.12, h);
-      }
-    });
-  }
-
-  /* ==================== PS2 CEL-INK GEOMETRY HELPERS ==================== */
-
   function toonMat(color, opts = {}) {
     return new THREE.MeshToonMaterial({
-      color,
+      color: new THREE.Color(color).convertSRGBToLinear(),
       gradientMap: toonGradMap,
       map: opts.map || null,
       emissive: opts.emissive || 0x000000,
@@ -633,15 +654,37 @@
     bodyGeom.center();
     const body = makeOutlined(bodyGeom, toonMat(bodyColor), 1.045);
     root.add(body);
-
+    root.wings=body;
+    const carve=new THREE.Shape();
+    carve.moveTo(-.044,.185);
+    carve.bezierCurveTo(-.087,.151,-.11,.211,-.157,.205);
+    carve.bezierCurveTo(-.213,.16,-.128,.074,-.134,.009);
+    carve.bezierCurveTo(-.154,-.075,-.265,-.11,-.227,-.237);
+    carve.bezierCurveTo(-.179,-.407,.176,-.397,.23,-.241);
+    carve.bezierCurveTo(.271,-.124,.14,-.066,.15,.046);
+    carve.bezierCurveTo(.157,.136,.229,.142,.159,.229);
+    carve.bezierCurveTo(.114,.23,.123,.12,.038,.158);
+    carve.closePath();
+    root.carved=part(root,new THREE.ExtrudeGeometry(carve,{
+      depth:.061,bevelThickness:.015,bevelSize:.013,bevelSegments:2,curveSegments:7
+    }),metal(bodyColor),0,0,-.031);
     // Cream pickguard plate
-    const pgGeom = new THREE.BoxGeometry(0.19, 0.28, 0.018);
+    const guard = new THREE.Shape();
+    guard.moveTo(-.084,.178);
+    guard.lineTo(.103,.116);
+    guard.lineTo(.207,-.187);
+    guard.lineTo(.077,-.114);
+    guard.lineTo(-.071,-.114);
+    guard.lineTo(-.205,-.222);
+    guard.closePath();
+    const pgGeom = new THREE.ExtrudeGeometry(guard,{depth:.008,bevelEnabled:false});
     const pg = makeOutlined(pgGeom, toonMat(accentColor), 1.05);
     pg.position.set(0.0, 0.02, 0.044);
     root.add(pg);
+    root.guard=pg;
 
     // Dual chrome humbucker pickups + bridge
-    const chrome = new THREE.MeshStandardMaterial({ color: 0xd8dde4, metalness: 0.78, roughness: 0.25 });
+    const chrome = metal(0x9e8d7a);
     for (const py of [-0.04, 0.08]) {
       const pu = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.042, 0.025), chrome);
       pu.position.set(0, py, 0.055);
@@ -656,13 +699,6 @@
     neck.position.set(0, 0.62, 0.018);
     root.add(neck);
 
-    const fretMat = new THREE.MeshBasicMaterial({ color: 0xd8ccb4 });
-    for (let f = 0; f < 9; f++) {
-      const fret = new THREE.Mesh(new THREE.BoxGeometry(0.072, 0.008, 0.01), fretMat);
-      fret.position.set(0, 0.26 + f * 0.085, 0.038);
-      root.add(fret);
-    }
-
     const headShape = new THREE.Shape();
     headShape.moveTo(-0.038, 0);
     headShape.lineTo(0.038, 0);
@@ -672,6 +708,7 @@
     headShape.closePath();
     const headGeom = new THREE.ExtrudeGeometry(headShape, { depth: 0.028, bevelEnabled: false });
     const head = makeOutlined(headGeom, toonMat(bodyColor), 1.055);
+    head.userData.headstock=true;
     head.position.set(0, 1.04, 0.006);
     root.add(head);
 
@@ -682,13 +719,12 @@
     const root = new THREE.Group();
     const shape = new THREE.Shape();
     shape.moveTo(-0.08, 0.26);
-    shape.lineTo(0.11, 0.18);
-    shape.lineTo(0.24, -0.18);
-    shape.lineTo(0.15, -0.34);
-    shape.lineTo(-0.02, -0.26);
-    shape.lineTo(-0.14, -0.36);
-    shape.lineTo(-0.24, -0.12);
-    shape.lineTo(-0.16, 0.16);
+    shape.bezierCurveTo(.062,.252,.073,.102,.164,.203);
+    shape.bezierCurveTo(.22,.136,.112,.028,.204,-.096);
+    shape.bezierCurveTo(.326,-.33,.092,-.403,-.086,-.36);
+    shape.bezierCurveTo(-.328,-.301,-.222,-.142,-.169,-.012);
+    shape.bezierCurveTo(-.135,.083,-.292,.248,-.153,.341);
+    shape.quadraticCurveTo(-.14,.258,-.08,.26);
     shape.closePath();
 
     const bodyGeom = new THREE.ExtrudeGeometry(shape, {
@@ -701,7 +737,7 @@
     bodyGeom.center();
     root.add(makeOutlined(bodyGeom, toonMat(0x18171d), 1.045));
 
-    const brassStripe = makeOutlined(new THREE.BoxGeometry(0.11, 0.56, 0.02), toonMat(0xc99c42), 1.04);
+    const brassStripe = makeOutlined(new THREE.BoxGeometry(0.089, 0.527, 0.016), toonMat(0xc99c42), 1.04);
     brassStripe.position.set(0, 0.0, 0.044);
     root.add(brassStripe);
 
@@ -709,6 +745,7 @@
     neck.position.set(0, 0.72, 0.018);
     root.add(neck);
 
+    for(let i=0;i<4;i++) part(root,new THREE.CircleGeometry(.011,8),metal(),.023,1.24+i*.045,.032);
     const head = makeOutlined(new THREE.BoxGeometry(0.095, 0.22, 0.028), toonMat(0x18171d), 1.06);
     head.position.set(0.015, 1.32, 0.014);
     head.rotation.z = -0.12;
@@ -724,237 +761,6 @@
 
     return root;
   }
-
-  /* ==================== SCULPTED PS2 BAND CHARACTERS ==================== */
-
-  function buildRockCharacter({
-    skinColor = 0xe2b89b,
-    jacketColor = 0x1a1719,
-    shirtColor = 0x991616,
-    pantsColor = 0x151822,
-    hairColor = 0x120f12,
-    hairStyle = 'metal', // 'metal' | 'mohawk' | 'bandana' | 'goth'
-    hasJacketTex = null,
-    isVocalist = false,
-    isSeated = false
-  }) {
-    const root = new THREE.Group();
-    const skinMat = toonMat(skinColor);
-    const jacketMat = toonMat(jacketColor, { map: hasJacketTex });
-    const shirtMat = toonMat(shirtColor);
-    const pantsMat = toonMat(pantsColor);
-    const bootMat = toonMat(0x0f0d0f);
-    const hairMat = toonMat(hairColor);
-    const silverMat = new THREE.MeshStandardMaterial({ color: 0xd4dbe2, metalness: 0.8, roughness: 0.25 });
-
-    // Pelvis / Belt pivot
-    const hips = new THREE.Group();
-    hips.position.set(0, isSeated ? 0.62 : 0.94, 0);
-    root.add(hips);
-
-    const beltGeom = new THREE.CylinderGeometry(0.19, 0.18, 0.12, 10);
-    const belt = makeOutlined(beltGeom, toonMat(0x141010), 1.05);
-    hips.add(belt);
-    const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.075, 0.05), silverMat);
-    buckle.position.set(0, 0, 0.17);
-    hips.add(buckle);
-
-    // Legs (Chunky flared rock jeans + lug-sole combat boots)
-    const makeLeg = (side) => {
-      const legPivot = new THREE.Group();
-      legPivot.position.set(side * 0.145, -0.02, 0);
-      const thigh = makeOutlined(new THREE.CylinderGeometry(0.095, 0.078, 0.48, 8), pantsMat, 1.045);
-      thigh.position.set(0, -0.24, 0);
-      legPivot.add(thigh);
-
-      const kneePivot = new THREE.Group();
-      kneePivot.position.set(0, -0.47, 0);
-      legPivot.add(kneePivot);
-
-      const shin = makeOutlined(new THREE.CylinderGeometry(0.078, 0.102, 0.42, 8), pantsMat, 1.045);
-      shin.position.set(0, -0.20, 0);
-      kneePivot.add(shin);
-
-      const boot = makeOutlined(new THREE.BoxGeometry(0.13, 0.13, 0.26), bootMat, 1.055);
-      boot.position.set(0, -0.41, 0.055);
-      kneePivot.add(boot);
-
-      if (isSeated) {
-        legPivot.rotation.x = -1.25;
-        kneePivot.rotation.x = 1.25;
-      } else {
-        legPivot.rotation.z = side * 0.09;
-      }
-      hips.add(legPivot);
-      return { legPivot, kneePivot };
-    };
-    const legL = makeLeg(-1);
-    const legR = makeLeg(1);
-
-    // Broad V-Taper Torso Pivot
-    const torso = new THREE.Group();
-    torso.position.set(0, 0.06, 0);
-    hips.add(torso);
-
-    const chest = makeOutlined(new THREE.CylinderGeometry(0.285, 0.185, 0.54, 10), jacketMat, 1.045);
-    chest.scale.set(1.08, 1, 0.68);
-    chest.position.set(0, 0.28, 0);
-    torso.add(chest);
-
-    // Graphic undershirt strip in open vest/jacket
-    const tee = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.48, 0.14), shirtMat);
-    tee.position.set(0, 0.29, 0.135);
-    torso.add(tee);
-
-    // Sculpted rocker jacket lapels
-    for (const s of [-1, 1]) {
-      const lapel = makeOutlined(new THREE.BoxGeometry(0.09, 0.28, 0.06), jacketMat, 1.06);
-      lapel.position.set(s * 0.13, 0.40, 0.185);
-      lapel.rotation.z = s * -0.28;
-      torso.add(lapel);
-      // Studded shoulder pad silhouette
-      const shCap = makeOutlined(new THREE.SphereGeometry(0.115, 8, 8), jacketMat, 1.055);
-      shCap.position.set(s * 0.30, 0.50, 0);
-      torso.add(shCap);
-    }
-
-    // Neck & Head Pivot
-    const headPivot = new THREE.Group();
-    headPivot.position.set(0, 0.58, 0.01);
-    torso.add(headPivot);
-
-    const neckMesh = makeOutlined(new THREE.CylinderGeometry(0.075, 0.088, 0.14, 8), skinMat, 1.06);
-    neckMesh.position.set(0, 0.06, 0);
-    headPivot.add(neckMesh);
-
-    // Sculpted angular comic-rock skull
-    const cranium = makeOutlined(new THREE.SphereGeometry(0.165, 10, 10), skinMat, 1.05);
-    cranium.scale.set(0.92, 1.12, 0.96);
-    cranium.position.set(0, 0.23, 0.01);
-    headPivot.add(cranium);
-
-    // Angular jaw/chin (pivots down on vocalist when singing!)
-    const jawPivot = new THREE.Group();
-    jawPivot.position.set(0, 0.17, 0.03);
-    headPivot.add(jawPivot);
-    const jaw = makeOutlined(new THREE.BoxGeometry(0.16, 0.10, 0.14), skinMat, 1.05);
-    jaw.position.set(0, -0.02, 0.05);
-    jawPivot.add(jaw);
-
-    if (isVocalist) {
-      const mouth = new THREE.Mesh(
-        new THREE.BoxGeometry(0.095, 0.032, 0.02),
-        new THREE.MeshBasicMaterial({ color: 0x1a0406 })
-      );
-      mouth.position.set(0, 0.006, 0.125);
-      jawPivot.add(mouth);
-    }
-
-    // Stylized nose bridge
-    const nose = new THREE.Mesh(new THREE.ConeGeometry(0.032, 0.085, 5), skinMat);
-    nose.rotation.x = Math.PI * 0.42;
-    nose.position.set(0, 0.215, 0.17);
-    headPivot.add(nose);
-
-    // Wrap-around dark punk shades (unmistakable PS2 GH attitude, zero uncanny valley eyes!)
-    const shades = makeOutlined(new THREE.BoxGeometry(0.27, 0.068, 0.11), new THREE.MeshBasicMaterial({ color: 0x050508 }), 1.06);
-    shades.position.set(0, 0.26, 0.125);
-    headPivot.add(shades);
-    const shadeBridge = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.016, 0.02), silverMat);
-    shadeBridge.position.set(0, 0.29, 0.185);
-    headPivot.add(shadeBridge);
-
-    // Distinct PS2 Hairstyles
-    if (hairStyle === 'metal') {
-      // Long layered rock hair + headband
-      const crown = makeOutlined(new THREE.SphereGeometry(0.175, 9, 8), hairMat, 1.045);
-      crown.scale.set(1.04, 1.02, 1.08);
-      crown.position.set(0, 0.29, -0.01);
-      headPivot.add(crown);
-      for (const s of [-1, 0, 1]) {
-        const lock = makeOutlined(new THREE.ConeGeometry(0.095, 0.46, 6), hairMat, 1.05);
-        lock.position.set(s * 0.12, 0.10, -0.11);
-        lock.rotation.x = 0.22;
-        lock.rotation.z = s * -0.16;
-        headPivot.add(lock);
-      }
-      const band = new THREE.Mesh(new THREE.TorusGeometry(0.165, 0.018, 6, 14), toonMat(0xa81818));
-      band.rotation.x = Math.PI / 2 - 0.12;
-      band.position.set(0, 0.31, 0.01);
-      headPivot.add(band);
-    } else if (hairStyle === 'mohawk') {
-      // Tall crimson-tipped punk mohawk spikes!
-      const tipMat = toonMat(0xc41a1a);
-      for (let i = 0; i < 6; i++) {
-        const spike = makeOutlined(new THREE.ConeGeometry(0.055, 0.28 - Math.abs(i - 2.5) * 0.03, 5), i % 2 === 0 ? tipMat : hairMat, 1.06);
-        spike.position.set(0, 0.44 - Math.abs(i - 2.5) * 0.02, 0.09 - i * 0.065);
-        spike.rotation.x = -0.35 + i * 0.2;
-        headPivot.add(spike);
-      }
-      const base = makeOutlined(new THREE.SphereGeometry(0.155, 8, 8), toonMat(0x282325), 1.045);
-      base.position.set(0, 0.29, -0.02);
-      headPivot.add(base);
-    } else if (hairStyle === 'bandana') {
-      // Knotted red rock bandana + dark tail behind
-      const wrap = makeOutlined(new THREE.SphereGeometry(0.172, 9, 8), toonMat(0xa61616), 1.05);
-      wrap.scale.set(1.02, 0.85, 1.05);
-      wrap.position.set(0, 0.31, -0.01);
-      headPivot.add(wrap);
-      const tail = makeOutlined(new THREE.ConeGeometry(0.06, 0.24, 5), toonMat(0xa61616), 1.06);
-      tail.position.set(0, 0.26, -0.22);
-      tail.rotation.x = 1.2;
-      headPivot.add(tail);
-    } else if (hairStyle === 'goth') {
-      // Asymmetric raven + crimson punk bob
-      const bob = makeOutlined(new THREE.SphereGeometry(0.185, 9, 8), hairMat, 1.045);
-      bob.position.set(0, 0.29, -0.02);
-      headPivot.add(bob);
-      const streak = makeOutlined(new THREE.ConeGeometry(0.075, 0.32, 6), toonMat(0x9e1628), 1.055);
-      streak.position.set(-0.14, 0.20, 0.04);
-      streak.rotation.z = -0.45;
-      headPivot.add(streak);
-      const tail = makeOutlined(new THREE.ConeGeometry(0.13, 0.38, 6), hairMat, 1.05);
-      tail.position.set(0.04, 0.14, -0.14);
-      tail.rotation.x = 0.25;
-      headPivot.add(tail);
-    }
-
-    // Articulated Arms (Upper Arm + Elbow Pivot + Forearm + Studded Wristband + Fist)
-    const makeArm = (side) => {
-      const shoulder = new THREE.Group();
-      shoulder.position.set(side * 0.32, 0.48, 0);
-      torso.add(shoulder);
-
-      const upper = makeOutlined(new THREE.CylinderGeometry(0.068, 0.056, 0.32, 7), skinMat, 1.05);
-      upper.position.set(0, -0.15, 0);
-      shoulder.add(upper);
-
-      const elbow = new THREE.Group();
-      elbow.position.set(0, -0.30, 0);
-      shoulder.add(elbow);
-
-      const fore = makeOutlined(new THREE.CylinderGeometry(0.058, 0.048, 0.30, 7), skinMat, 1.05);
-      fore.position.set(0, -0.14, 0);
-      elbow.add(fore);
-
-      const cuff = makeOutlined(new THREE.CylinderGeometry(0.057, 0.057, 0.07, 8), toonMat(0x111012), 1.05);
-      cuff.position.set(0, -0.22, 0);
-      elbow.add(cuff);
-
-      const hand = makeOutlined(new THREE.SphereGeometry(0.054, 7, 7), skinMat, 1.06);
-      hand.position.set(0, -0.29, 0);
-      elbow.add(hand);
-
-      return { shoulder, elbow, hand, side };
-    };
-    // Anatomically correct when facing +Z: +X is character's LEFT arm, -X is character's RIGHT arm
-    const armL = makeArm(1);
-    const armR = makeArm(-1);
-
-    return { root, hips, torso, headPivot, jawPivot, armL, armR, legL, legR };
-  }
-
-  /* ==================== STAGE, DRUM KIT & AMP WALLS ==================== */
 
   function buildMarshallDoubleStack(cabTex, headTex) {
     const g = new THREE.Group();
@@ -992,92 +798,197 @@
     return g;
   }
 
-  function buildDrumKit(kickSkinTex) {
-    const kit = new THREE.Group();
-    const shellMat = toonMat(0x8e1212); // Blood-crimson lacquered shells
-    const chromeMat = new THREE.MeshStandardMaterial({ color: 0xd9e0e6, metalness: 0.85, roughness: 0.2 });
-    const headMat = toonMat(0xe8dcc2);
-    const cymbalMat = new THREE.MeshStandardMaterial({ color: 0xdcb448, metalness: 0.88, roughness: 0.24, side: THREE.DoubleSide });
+  function part(parent,geometry,mat,x,y,z) {
+    const m=new THREE.Mesh(geometry,mat);
+    m.position.set(x,y,z);
+    parent.add(m);
+    return m;
+  }
 
-    // 22" Bass/Kick Drum with custom winged-star front skin
-    const kickGroup = new THREE.Group();
-    kickGroup.position.set(0, 0.56, 0.35);
-    kit.add(kickGroup);
+  function metal(color=0xe0d5c6) {
+    return new THREE.MeshStandardMaterial({color:new THREE.Color(color).convertSRGBToLinear().multiplyScalar(.58),roughness:.38,metalness:.58});
+  }
 
-    const kickShell = makeOutlined(new THREE.CylinderGeometry(0.56, 0.56, 0.62, 16), shellMat, 1.03);
-    kickShell.rotation.x = Math.PI / 2;
-    kickGroup.add(kickShell);
+  function equipStrings(r, bass) {
+    const axe=r.axe=bass?buildThunderbirdBass():buildFlyingVGuitar(0x9e0711,0xeee0bc);
+    r.root.add(axe);
+    const brass=metal(0xffcc78), chrome=metal(), black=toonMat(0x0b070a);
+    if(bass) {
+      // Chrome saddle blocks and the pitched, split bass pickup.
+      for(let i=0;i<4;i++) part(axe,new THREE.BoxGeometry(.012,.036,.012),chrome,(i-1.5)*.021,-.131,.066);
+      part(axe,new THREE.BoxGeometry(.072,.041,.018),black,-.038,.052,.059).rotation.z=.14;
+    }
+    const length=bass?1.22:1.04, count=bass?4:6;
+    for(let i=0;i<20;i++) {
+      const y=length-(length-.23)*(Math.pow(2,i/12)-1)/(Math.pow(2,19/12)-1);
+      part(axe,new THREE.BoxGeometry(.074,.006,.007),chrome,0,y,.041);
+      if([3,5,7,9,12,15,17].includes(i)) {
+        part(axe,new THREE.CircleGeometry(.009,8),brass,0,y+.016,.044);
+      }
+    }
+    if(bass) for(const y of [-.11,-.032,.094]) {
+      part(axe,new THREE.BoxGeometry(.117,.044,.023),black,0,y,.056);
+    }
+    for(const y of [-.04,.08]) {
+      part(axe,new THREE.BoxGeometry(.111,.016,.006),black,0,y,.068);
+    }
+    // Taut courses from bridge to nut, drawn as thin ribbons.
+    const wire=new THREE.MeshBasicMaterial({color:0xeee1c6});
+    for(let i=0;i<count;i++) {
+      const x=(i/(count-1)-.5)*.052;
+      const string=part(axe,new THREE.PlaneGeometry(bass ? 0.0038:.0025,length+.12),wire,x,(length-.12)*.5,.067);
+      string.rotation.x=-.036/(length+.12);
+      if(!bass) {
+        const s=i%2?1:-1;
+        const peg=part(axe,new THREE.CylinderGeometry(.013,.013,.047,7),chrome,s*.066,length+.044+.047*Math.floor(i/2),.019);
+        peg.rotation.z=Math.PI/2;
+      }
+    }
+    for(const y of [-.127,-.034]) {
+      part(axe,new THREE.CylinderGeometry(.019,.022,.026,10),brass,.135,y,.067).rotation.x=1.57;
+    }
+    const geo=new THREE.PlaneGeometry(1,1,1,4);
+    r.strap=part(r.root,geo,new THREE.MeshBasicMaterial({color:0x210f12,side:THREE.DoubleSide}),0,0,0);
+    r.strap.frustumCulled=false;
+  }
 
-    const kickSkin = new THREE.Mesh(
-      new THREE.CircleGeometry(0.53, 20),
-      new THREE.MeshBasicMaterial({ map: kickSkinTex })
-    );
-    kickSkin.position.set(0, 0, 0.316);
-    kickGroup.add(kickSkin);
+  function buildMic(r) {
+    const chrome=metal(), dark=toonMat(0x0c0810), cap=new THREE.Group();
+    r.root.add(cap);
+    part(r.root,new THREE.CylinderGeometry(.149,.175,.038,18),dark,.19,.02,.57);
+    part(r.root,new THREE.CylinderGeometry(.012,.017,1.21,10),chrome,.19,.62,.57);
+    part(r.root,new THREE.CylinderGeometry(.033,.033,.075,10),dark,.19,1.21,.57);
+    const arm=part(r.root,new THREE.CylinderGeometry(.013,.013,1,10),chrome,0,0,0);
+    const shape=new THREE.Shape();
+    shape.moveTo(-.053,-.048);
+    shape.quadraticCurveTo(-.053,-.078,0,-.078);
+    shape.quadraticCurveTo(.053,-.078,.053,-.048);
+    shape.lineTo(.053,.048);
+    shape.quadraticCurveTo(.053,.078,0,.078);
+    shape.quadraticCurveTo(-.053,.078,-.053,.048);
+    shape.closePath();
+    part(cap,new THREE.ExtrudeGeometry(shape,{depth:.054,bevelSize:.009,bevelThickness:.012,bevelSegments:2}),chrome,0,0,-.027);
+    for(let i=-4;i<=4;i++) part(cap,new THREE.BoxGeometry(.103,.008,.006),dark,0,i*.014,.039);
+    part(cap,new THREE.BoxGeometry(.014,.138,.008),chrome,0,0,.044);
+    part(cap,new THREE.CylinderGeometry(.018,.021,.12,10),chrome,0,-.114,0);
+    cap.scale.set(.69,.7,.71);
+    cap.rotation.x=-.24;
+    r.mic={cap,arm,hinge:new THREE.Vector3(.19,1.21,.57),grip:new THREE.Vector3()};
+  }
 
-    // Snare Drum on chrome stand (drummer's LEFT side = +X when facing +Z)
-    const snareStand = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.68, 6), chromeMat);
-    snareStand.position.set(0.34, 0.34, -0.10);
-    kit.add(snareStand);
-    const snareDrum = makeOutlined(new THREE.CylinderGeometry(0.22, 0.22, 0.16, 12), chromeMat, 1.04);
-    snareDrum.position.set(0.34, 0.72, -0.10);
-    kit.add(snareDrum);
-    const snareHead = new THREE.Mesh(new THREE.CircleGeometry(0.20, 12), headMat);
-    snareHead.rotation.x = -Math.PI / 2;
-    snareHead.position.set(0.34, 0.805, -0.10);
-    kit.add(snareHead);
+  // Local coordinates double as the stick contact map. Hardware never inherits
+  // a membrane or cymbal's hit transform.
+  function buildDrumKit(r,skin) {
+    const root=r.root, chrome=metal(), bronze=metal(0xe4a439), dark=toonMat(0x0b090f);
+    const shell=metal(0x8e0815), ivory=toonMat(0xdacdb9);
+    const pieces=r.pieces={};
+    const tube=(parent,rad,h,mat,x,y,z)=>part(parent,new THREE.CylinderGeometry(rad,rad,h,20),mat,x,y,z);
+    tube(root,.209,.081,dark,0,.461,0);
+    tube(root,.032,.43,chrome,0,.215,0);
+    tube(root,.394,.477,shell,-.078,.409,.942).rotation.x=Math.PI/2;
+    for(const z of [.70,1.18]) tube(root,.406,.032,chrome,-.078,.409,z).rotation.x=Math.PI/2;
+    const kick=part(root,new THREE.CircleGeometry(.387,32),new THREE.MeshBasicMaterial({map:skin}),-.078,.409,1.2);
+    const pedal=part(root,new THREE.BoxGeometry(.097,.021,.244),chrome,-.187,.044,.555);
+    pieces.kick={mesh:kick,pedal,time:-99};
+    function surface(name,x,y,z,rad,h,cymbal=false) {
+      tube(root,.013,y,chrome,x,y*.5,z);
+      tube(root,.101,.027,dark,x,.021,z);
+      const m=new THREE.Group();
+      root.add(m);
+      m.position.set(x,y,z);
+      if(cymbal) {
+        part(m,new THREE.CylinderGeometry(.054,rad,.038,28),bronze,0,0,0);
+        tube(m,.029,.054,dark,0,.027,0);
+        if(name==='hat') tube(root,rad,.018,bronze,x,y-.041,z);
+      } else {
+        tube(root,rad,h,name==='snare'?chrome:shell,x,y-h/2-.012,z);
+        for(const offset of [-h,-.019]) tube(root,rad+.009,.024,chrome,x,y+offset,z);
+        for(let i=0;i<6;i++) tube(root,.011,h,chrome,x+Math.sin(i*1.047)*rad,y-h/2,z+Math.cos(i*1.047)*rad);
+        tube(m,rad-.009,.012,ivory,0,0,0);
+      }
+      pieces[name]={mesh:m,cymbal,time:-99,point:new THREE.Vector3(x*.85,y,z-rad*.33)};
+    }
+    surface('snare',.15,.751,.567,.209,.144);
+    surface('high',.163,1.012,.854,.176,.216);
+    surface('mid',-.246,.99,.865,.201,.226);
+    surface('floor',-.528,.689,.45,.243,.39);
+    surface('hat',.564,.918,.442,.199,0,true);
+    surface('ride',-.65,1.204,.709,.273,0,true);
+    surface('crash',.731,1.25,.78,.245,0,true);
+    const wood=toonMat(0xe9b775);
+    r.sticks=[-1,1].map(s=>({
+      mesh:part(root,new THREE.CylinderGeometry(.013,.007,.456,8),wood,0,0,0),
+      arm:s<0?r.right:r.left, rest:s<0?'mid':'snare', point:new THREE.Vector3()
+    }));
+  }
 
-    // Twin Rack Toms (High Tom on drummer's left +X, Mid Tom on drummer's right -X)
-    const tomL = makeOutlined(new THREE.CylinderGeometry(0.18, 0.18, 0.24, 12), shellMat, 1.04);
-    tomL.position.set(0.20, 1.15, 0.18);
-    tomL.rotation.x = -0.35;
-    kit.add(tomL);
-    const tomR = makeOutlined(new THREE.CylinderGeometry(0.20, 0.20, 0.26, 12), shellMat, 1.04);
-    tomR.position.set(-0.22, 1.13, 0.18);
-    tomR.rotation.x = -0.35;
-    kit.add(tomR);
+  function scoreDrums(hits) {
+    const events=[];
+    let prev=null;
+    for(const hit of hits) {
+      const name=(hit.tom?['kick','snare','high','mid','floor']:['kick','snare','hat','ride','crash'])[hit.lane];
+      if(!name) continue;
+      const e={t:hit.t,name,stick:name==='kick'?-1:['snare','high','crash'].includes(name)?1:0};
+      if(prev && e.t===prev.t && e.stick>=0 && e.stick===prev.stick) {
+        if(e.name==='snare') prev.stick=0;
+        else e.stick=1-e.stick;
+      }
+      if(e.stick>=0) prev=e;
+      events.push(e);
+    }
+    return events;
+  }
 
-    // Floor Tom (drummer's RIGHT side = -X)
-    const floorTom = makeOutlined(new THREE.CylinderGeometry(0.28, 0.28, 0.44, 12), shellMat, 1.04);
-    floorTom.position.set(-0.60, 0.56, -0.12);
-    kit.add(floorTom);
-
-    // Hi-Hat Stand + Discs (drummer's far LEFT = +X)
-    const hhStand = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 1.05, 6), chromeMat);
-    hhStand.position.set(0.74, 0.52, 0.08);
-    kit.add(hhStand);
-    const hhDisc = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.22, 0.025, 14), cymbalMat);
-    hhDisc.position.set(0.74, 1.04, 0.08);
-    kit.add(hhDisc);
-
-    // Left (Crash) & Right (Ride / Crash) Overhead Cymbals on Spring-Tilt Pivots
-    const makeCrash = (x, y, z, r) => {
-      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.022, y, 6), chromeMat);
-      pole.position.set(x, y * 0.5, z);
-      kit.add(pole);
-      const pivot = new THREE.Group();
-      pivot.position.set(x, y, z);
-      const disc = new THREE.Mesh(new THREE.ConeGeometry(r, 0.045, 16), cymbalMat);
-      disc.position.y = 0.01;
-      pivot.add(disc);
-      kit.add(pivot);
-      return pivot;
-    };
-    const crashLPivot = makeCrash(0.76, 1.62, 0.40, 0.34);
-    const crashRPivot = makeCrash(-0.82, 1.56, 0.30, 0.38);
-
-    // Drum Throne (seat)
-    const throne = makeOutlined(new THREE.CylinderGeometry(0.22, 0.22, 0.08, 10), toonMat(0x161212), 1.04);
-    throne.position.set(0, 0.58, -0.58);
-    kit.add(throne);
-
-    return { kit, kickGroup, snareHead, tomL, tomR, floorTom, hhDisc, crashLPivot, crashRPivot };
+  function animateDrums(t,energy) {
+    const {pieces,sticks}=drummer;
+    const hits=songData.drumHits;
+    if(hits.length) {
+      while(drumCursor<hits.length && hits[drumCursor].t<=t+.0001) {
+        const e=hits[drumCursor++];
+        pieces[e.name].time=e.t;
+        if(e.stick>=0) sticks[e.stick].last=e;
+      }
+    } else {
+      if(energy.kick>.45 && t-pieces.kick.time>.36) pieces.kick.time=t;
+      if(energy.mid>.25 && t-pieces.snare.time>.42 && Math.abs(anim.beatPhase-.5)<.065) {
+        pieces.snare.time=t;
+        sticks[1].last={name:'snare',t};
+      } else if(energy.high>.28 && t-pieces.hat.time>.22) {
+        pieces.hat.time=t;
+        sticks[0].last={name:'hat',t};
+      }
+    }
+    for(const name in pieces) {
+      const p=pieces[name], age=t-p.time;
+      const impulse=age>=0 && age<.91?Math.exp(-age*14):0;
+      if(name==='kick') {
+        anim.kickPulse=impulse;
+        p.mesh.position.z=1.2+.034*impulse;
+        p.pedal.rotation.x=-.19+.23*impulse;
+      } else if(p.cymbal) {
+        p.mesh.rotation.x=.175*Math.cos(age*46)*Math.sqrt(impulse);
+      } else p.mesh.position.y=p.point.y-.017*impulse;
+    }
+    for(let i=0;i<2;i++) {
+      const stick=sticks[i], prev=stick.last;
+      let next=null;
+      for(let j=drumCursor;j<hits.length && hits[j].t<t+.21;j++) {
+        if(hits[j].stick===i) { next=hits[j]; break; }
+      }
+      const age=prev?t-prev.t:5;
+      const wait=next?Math.max(0,next.t-t):1;
+      const lift=Math.min(1,age/.08,wait/.115);
+      const travel=next?1-Math.min(1,wait/Math.min(.2,age+wait)):0;
+      stick.point.copy(pieces[prev?prev.name:stick.rest].point);
+      if(next) stick.point.lerp(pieces[next.name].point,travel*travel*(3-2*travel));
+      StageBand.strike(stick.arm,stick.mesh,stick.point,Math.sin(lift*1.57)*(.43+.28*Math.exp(-age*7)));
+    }
   }
 
   function buildStageScene() {
     scene = new THREE.Scene();
     scene.background = new THREE.Color(0x060305);
-    scene.fog = new THREE.FogExp2(0x070306, 0.036);
+    scene.fog = new THREE.FogExp2(0x03010a, 0.042);
 
     camera = new THREE.PerspectiveCamera(46, window.innerWidth / Math.max(1, window.innerHeight), 0.1, 65);
     camera.position.set(0, 1.85, 6.45);
@@ -1092,36 +1003,34 @@
     const kickSkinTex = createKickDrumSkinTexture();
     const flareTex = createFlareTexture();
     const sparkTex = createSparkTexture();
-    const leatherTex = createLeatherTexture('#181416', null);
-    const denimTex = createLeatherTexture('#1a2232', null);
 
     // 1. Lights (Warm PS2 tungsten amber + crimson left + cold rock cyan/blue right rim)
-    stageAmbient = new THREE.AmbientLight(0x3a2a2e, 0.72);
+    stageAmbient = new THREE.AmbientLight(0x665881, 0.35);
     scene.add(stageAmbient);
 
-    keyLight = new THREE.DirectionalLight(0xffe0b2, 1.25);
+    keyLight = new THREE.DirectionalLight(0xffcfac, 1.25);
     keyLight.position.set(1.5, 6.5, 5.5);
     scene.add(keyLight);
 
-    rimLeftLight = new THREE.PointLight(0xff4222, 2.2, 18, 1.4);
-    rimLeftLight.position.set(-4.6, 3.8, 1.2);
+    rimLeftLight = new THREE.PointLight(0xff1239, 1.65, 12, 1.65);
+    rimLeftLight.position.set(-4.6, 2.62, -1.35);
     scene.add(rimLeftLight);
 
-    rimRightLight = new THREE.PointLight(0x3898ff, 2.0, 18, 1.4);
-    rimRightLight.position.set(4.6, 3.8, 1.2);
+    rimRightLight = new THREE.PointLight(0x15cfff, 1.6, 12, 1.65);
+    rimRightLight.position.set(4.6, 2.62, -1.35);
     scene.add(rimRightLight);
 
-    drumSpotLight = new THREE.PointLight(0xffb454, 1.8, 11, 1.6);
-    drumSpotLight.position.set(0, 4.2, -2.0);
+    drumSpotLight = new THREE.PointLight(0xff9434, .82, 8, 1.6);
+    drumSpotLight.position.set(0, 3.65, -3.58);
     scene.add(drumSpotLight);
 
     // 2. Scuffed Club Stage Floor & Steel Stage Lip
     const floor = new THREE.Mesh(
-      new THREE.PlaneGeometry(15, 10),
+      new THREE.PlaneGeometry(15, 7),
       new THREE.MeshStandardMaterial({ map: woodTex, roughness: 0.72, metalness: 0.12 })
     );
     floor.rotation.x = -Math.PI / 2;
-    floor.position.set(0, 0, -0.6);
+    floor.position.set(0, 0, -1.32);
     scene.add(floor);
 
     const lip = makeOutlined(new THREE.BoxGeometry(15, 1.4, 0.4), toonMat(0x131010), 1.01);
@@ -1138,7 +1047,7 @@
 
     const banner = new THREE.Mesh(
       new THREE.PlaneGeometry(5.6, 2.8),
-      new THREE.MeshBasicMaterial({ map: bannerTex })
+      new THREE.MeshBasicMaterial({ map: bannerTex, color:0x584641 })
     );
     banner.position.set(0, 2.95, -4.52);
     scene.add(banner);
@@ -1148,10 +1057,10 @@
     riser.position.set(0, 0.24, -2.65);
     scene.add(riser);
     const riserTrim = new THREE.Mesh(
-      new THREE.BoxGeometry(4.24, 0.055, 2.74),
+      new THREE.BoxGeometry(4.24, 0.047, .035),
       new THREE.MeshStandardMaterial({ color: 0xc99c42, metalness: 0.65, roughness: 0.35 })
     );
-    riserTrim.position.set(0, 0.46, -2.65);
+    riserTrim.position.set(0, 0.43, -1.29);
     scene.add(riserTrim);
 
     // 5. Flanking Angled Marshall 4x12 Double-Stack Walls
@@ -1188,7 +1097,7 @@
       scene.add(pillar);
     }
 
-    const parCols = [0xd9381e, 0xff9e2c, 0xffe066, 0xff4222, 0x3898ff, 0xff9e2c, 0xc92434];
+    const parCols = [0xd9381e, 0xff9e2c, 0xffe066, 0xff1239, 0x15cfff, 0xff9e2c, 0xc92434];
     parBeams.length = 0;
     parFlares.length = 0;
     for (let i = 0; i < 7; i++) {
@@ -1208,6 +1117,13 @@
         depthWrite: false,
         side: THREE.DoubleSide
       });
+      // Attenuate the shaft toward the floor and at grazing angles.
+      beamMat.onBeforeCompile=shader=>{
+        shader.vertexShader='varying float shaft;\n'+shader.vertexShader.replace('#include <begin_vertex>',
+          '#include <begin_vertex>\nshaft = uv.y * abs(dot(normalMatrix*normal, normalize((modelViewMatrix*vec4(position,1.)).xyz)));');
+        shader.fragmentShader='varying float shaft;\n'+shader.fragmentShader.replace('#include <alphatest_fragment>',
+          'diffuseColor.a *= smoothstep(0.,.56,shaft);');
+      };
       const beam = new THREE.Mesh(beamGeom, beamMat);
       beam.position.set(px, 4.42, -1.52);
       beam.rotation.x = 0.28;
@@ -1229,136 +1145,60 @@
       parFlares.push(flare);
     }
 
-    // 8. Build the 4-Piece PS2 Rock Band!
+    function performer(role,x,y,z,yaw) {
+      const r=StageBand.create(role,toonGradMap,lineup,role===guestRole);
+      r.root.position.set(x,y,z);
+      r.root.rotation.y=yaw;
+      scene.add(r.root);
+      const pool=part(scene,new THREE.PlaneGeometry(1.95,1.05),new THREE.MeshBasicMaterial({
+        map:flareTex,color:0x000000,transparent:true,opacity:.91,depthWrite:false
+      }),x,y+.011,z);
+      pool.rotation.x=-Math.PI/2;
+      return r;
+    }
+    guitarist=performer('lead',2.03,0,-.23,-.21);
+    bassist=performer('bass',-2.09,0,-.24,.24);
+    vocalist=performer('voice',0,0,.49,0);
+    drummer=performer('kit',0,.49,-3.22,0);
+    equipStrings(guitarist,false);
+    equipStrings(bassist,true);
+    setFinish();
+    buildMic(vocalist);
+    buildDrumKit(drummer,kickSkinTex);
 
-    // --- A. LEAD GUITARIST "AXEL" (Stage Right) ---
-    const gChar = buildRockCharacter({
-      skinColor: 0xe4ba9c,
-      jacketColor: 0x1c2536,
-      shirtColor: 0x181517,
-      pantsColor: 0x141720,
-      hairColor: 0x140e0e,
-      hairStyle: 'metal',
-      hasJacketTex: denimTex
-    });
-    gChar.root.position.set(2.15, 0, -0.25);
-    gChar.root.rotation.y = -0.34;
-    // Leather guitar strap diagonally across torso
-    const gStrapFront = makeOutlined(new THREE.BoxGeometry(0.055, 0.62, 0.025), toonMat(0x120e0d), 1.04);
-    gStrapFront.position.set(0.06, 0.30, 0.205);
-    gStrapFront.rotation.z = -0.62;
-    gChar.torso.add(gStrapFront);
-    const gPivot = new THREE.Group();
-    // Right-handed guitar worn across right hip (-X), neck extending to character's LEFT (+X) and angled upward!
-    gPivot.position.set(-0.08, 0.14, 0.255);
-    gPivot.rotation.set(0.05, 0.16, -1.16);
-    const gMesh = buildFlyingVGuitar(0xb8161a, 0xeadcc0);
-    gPivot.add(gMesh);
-    gChar.torso.add(gPivot);
-    scene.add(gChar.root);
-    guitarist = { ...gChar, guitarPivot: gPivot };
-
-    // --- B. LEAD SINGER "JOHNNY" (Center Front + Chrome Shure-55 Boom Mic) ---
-    const vChar = buildRockCharacter({
-      skinColor: 0xdcb193,
-      jacketColor: 0x141214,
-      shirtColor: 0xb01919,
-      pantsColor: 0x181518,
-      hairColor: 0x110e10,
-      hairStyle: 'mohawk',
-      hasJacketTex: leatherTex,
-      isVocalist: true
-    });
-    vChar.root.position.set(-0.20, 0, 0.65);
-    vChar.root.rotation.y = 0.06;
-    scene.add(vChar.root);
-
-    // Vintage Shure-55 chrome stand anchored at floor in front of singer
-    const micStandPivot = new THREE.Group();
-    micStandPivot.position.set(-0.18, 0, 1.05);
-    const baseDisc = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.18, 0.21, 0.045, 12),
-      toonMat(0x18181c)
-    );
-    baseDisc.position.y = 0.022;
-    micStandPivot.add(baseDisc);
-    const poleMat = new THREE.MeshStandardMaterial({ color: 0xcbd2d9, metalness: 0.85, roughness: 0.22 });
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.018, 1.56, 8), poleMat);
-    pole.position.y = 0.78;
-    micStandPivot.add(pole);
-    const micHead = makeOutlined(new THREE.BoxGeometry(0.09, 0.13, 0.08), poleMat, 1.05);
-    micHead.position.set(0, 1.58, -0.02);
-    micHead.rotation.x = 0.26;
-    micStandPivot.add(micHead);
-    scene.add(micStandPivot);
-    vocalist = { ...vChar, micStandPivot };
-
-    // --- C. DRUMMER "STICKS" (Upstage Center on Elevated Riser + 7-Piece Kit) ---
-    const kit = buildDrumKit(kickSkinTex);
-    kit.kit.position.set(0, 0.48, -2.55);
-    scene.add(kit.kit);
-
-    const dChar = buildRockCharacter({
-      skinColor: 0xd9ad8e,
-      jacketColor: 0x262121,
-      shirtColor: 0x161414,
-      pantsColor: 0x141418,
-      hairColor: 0x140e0e,
-      hairStyle: 'bandana',
-      isSeated: true
-    });
-    dChar.root.position.set(0, 0.48, -3.12);
-    // Drumsticks held in hands
-    const stickMat = toonMat(0xe2c794);
-    const stickL = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.015, 0.46, 5), stickMat);
-    stickL.rotation.x = Math.PI * 0.45;
-    stickL.position.set(0, -0.28, 0.20);
-    dChar.armL.elbow.add(stickL);
-    const stickR = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.015, 0.46, 5), stickMat);
-    stickR.rotation.x = Math.PI * 0.45;
-    stickR.position.set(0, -0.28, 0.20);
-    dChar.armR.elbow.add(stickR);
-    scene.add(dChar.root);
-    drummer = { ...dChar, kit };
-
-    // --- D. BASSIST "PANDORA" (Stage Left) ---
-    const bChar = buildRockCharacter({
-      skinColor: 0xe9d2c8,
-      jacketColor: 0x141218,
-      shirtColor: 0x7a1224,
-      pantsColor: 0x101015,
-      hairColor: 0x0d0a10,
-      hairStyle: 'goth',
-      hasJacketTex: leatherTex
-    });
-    bChar.root.position.set(-2.25, 0, -0.35);
-    bChar.root.rotation.y = 0.36;
-    const bStrapFront = makeOutlined(new THREE.BoxGeometry(0.055, 0.62, 0.025), toonMat(0x100c0d), 1.04);
-    bStrapFront.position.set(0.06, 0.30, 0.205);
-    bStrapFront.rotation.z = -0.62;
-    bChar.torso.add(bStrapFront);
-    const bPivot = new THREE.Group();
-    // Right-handed bass worn across right hip (-X), neck extending to character's LEFT (+X) and angled upward!
-    bPivot.position.set(-0.09, 0.12, 0.255);
-    bPivot.rotation.set(0.05, 0.16, -1.14);
-    bPivot.add(buildThunderbirdBass());
-    bChar.torso.add(bPivot);
-    scene.add(bChar.root);
-    bassist = { ...bChar, bassPivot: bPivot };
+    // Low footlights pick out the backline and cast coloured pools on the boards.
+    for(const s of [-1,1]) {
+      const tint=s<0?0xff183c:0x15caff;
+      for(let i=0;i<4;i++) {
+        const lamp=new THREE.Sprite(new THREE.SpriteMaterial({map:flareTex,color:tint,
+          transparent:true,blending:THREE.AdditiveBlending,depthWrite:false}));
+        lamp.position.set(s*(1.88+i*.16),.86+i*.46,-2.23);
+        lamp.scale.setScalar(.91);
+        scene.add(lamp);
+      }
+      part(scene,new THREE.PlaneGeometry(5,3),new THREE.MeshBasicMaterial({
+        map:flareTex,color:tint,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false,opacity:.78
+      }),s*2,.006,-.68).rotation.x=-Math.PI/2;
+    }
 
     // 9. Dark Rim-Lit Foreground Crowd Silhouette Pit (InstancedMesh, low edge framing!)
     const crowdN = 42;
-    const crowdMat = new THREE.MeshStandardMaterial({ color: 0x0a0608, roughness: 0.9, metalness: 0.0 });
+    const crowdMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(.003,.001,.004) });
+    const horns = new THREE.Shape();
+    const points=[[-.056,-.28],[-.037,.215],[-.073,.28],[-.064,.43],[-.04,.34],
+      [.022,.32],[.062,.422],[.069,.26],[.037,.203],[.054,-.28]];
+    points.forEach(([x,y],i)=>i?horns.lineTo(x,y):horns.moveTo(x,y));
+    const armGeometry=new THREE.ExtrudeGeometry(horns,{depth:.07,bevelEnabled:false});
     crowdHeads = new THREE.InstancedMesh(new THREE.SphereGeometry(0.18, 7, 6), crowdMat, crowdN);
     crowdTorsos = new THREE.InstancedMesh(new THREE.BoxGeometry(0.46, 0.72, 0.26), crowdMat, crowdN);
-    crowdArmsL = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.048, 0.062, 0.56, 5), crowdMat, crowdN);
-    crowdArmsR = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.048, 0.062, 0.56, 5), crowdMat, crowdN);
+    crowdArmsL = new THREE.InstancedMesh(armGeometry, crowdMat, crowdN);
+    crowdArmsR = new THREE.InstancedMesh(armGeometry, crowdMat, crowdN);
     crowdBaseData = [];
     for (let i = 0; i < crowdN; i++) {
       const row = i % 2;
       const x = ((i / crowdN) - 0.5) * 10.6 + (Math.random() - 0.5) * 0.28;
       const z = 2.85 + row * 0.65 + (Math.random() - 0.5) * 0.25;
-      const y = -0.78 - row * 0.16;
+      const y = -0.39 - row * 0.16;
       const phase = Math.random() * Math.PI * 2;
       const raisesArm = Math.random() > 0.35;
       crowdBaseData.push({ x, y, z, phase, raisesArm, row });
@@ -1387,11 +1227,15 @@
       depthWrite: false
     });
     pyroPoints = new THREE.Points(pyroGeom, pyroMat);
+    pyroPoints.frustumCulled = false;
     scene.add(pyroPoints);
   }
 
   function ensureInitialized() {
-    if (initialized) return true;
+    if (initialized) {
+      selectBand(songData.genre);
+      return true;
+    }
     canvasEl = document.getElementById('stage-3d-canvas');
     dimEl = document.getElementById('stage-3d-dim');
     if (!canvasEl || typeof window.THREE === 'undefined') return false;
@@ -1407,24 +1251,8 @@
       renderer.setSize(window.innerWidth, window.innerHeight, false);
       if (THREE.sRGBEncoding) renderer.outputEncoding = THREE.sRGBEncoding;
 
-      tmpPos = new THREE.Vector3();
-      tmpLook = new THREE.Vector3();
       tmpColor = new THREE.Color();
-      tmpMat = new THREE.Matrix4();
-      ikDown = new THREE.Vector3(0, -1, 0);
-      ikShoulderPos = new THREE.Vector3();
-      ikDiff = new THREE.Vector3();
-      ikDir = new THREE.Vector3();
-      ikPoleVec = new THREE.Vector3();
-      ikBend = new THREE.Vector3();
-      ikElbowPos = new THREE.Vector3();
-      ikUpperDir = new THREE.Vector3();
-      ikForeDir = new THREE.Vector3();
-      ikInvQuat = new THREE.Quaternion();
-      ikFallbackPole = new THREE.Vector3(0, 0, 1);
-      ikWorldPt = new THREE.Vector3();
-      ikTarget = new THREE.Vector3();
-      ikPole = new THREE.Vector3();
+
       dummyObj.obj = new THREE.Object3D();
 
       buildStageScene();
@@ -1498,19 +1326,20 @@
     syncDomVisibility();
   }
 
-  function setSongData({ parsedChart = null, gameMode = 'fret', activeInstrument = 'guitar' } = {}) {
+  function setSongData({ parsedChart = null, gameMode = 'fret', activeInstrument = 'guitar', difficulty = null, genre = '' } = {}) {
     const pc = parsedChart || {};
     const tracks = pc.tracks || {};
     const pickTrack = (inst) => {
       const t = tracks[inst];
       if (!t) return [];
+      if (inst===activeInstrument && t[difficulty]) return t[difficulty].notes;
       return (t.expert || t.hard || t.medium || t.easy)?.notes || [];
     };
 
-    const gNotes = pickTrack('guitar').length ? pickTrack('guitar') : pickTrack('rhythm');
+    const gNotes = activeInstrument!=='rhythm' && pickTrack('guitar').length ? pickTrack('guitar') : pickTrack('rhythm');
     const bNotes = pickTrack('bass');
     const activeTrk = tracks[activeInstrument];
-    const solos = (activeTrk?.expert || activeTrk?.hard || tracks.guitar?.expert)?.solos || [];
+    const solos = (activeTrk?.[difficulty] || activeTrk?.expert || activeTrk?.hard || tracks.guitar?.expert)?.solos || [];
     const bandCues = pc.bandCues || { drums: [], venueCuts: [] };
 
     songData = {
@@ -1518,7 +1347,7 @@
       activeInstrument,
       guitarNotes: gNotes,
       bassNotes: bNotes,
-      drumHits: Array.isArray(bandCues.drums) ? bandCues.drums : [],
+      drumHits: Array.isArray(bandCues.drums) ? scoreDrums(bandCues.drums) : [],
       vocalNotes: pc.vocals?.notes || [],
       lyrics: pc.lyrics || [],
       beatLines: pc.beatLines || [],
@@ -1526,6 +1355,8 @@
       solos
     };
 
+    castGuest();
+    selectBand(genre || pc.metadata?.genre || 'Rock');
     drumCursor = 0;
     guitarCursor = 0;
     bassCursor = 0;
@@ -1539,8 +1370,6 @@
     anim.vocalSilentBeforeEnter = true;
     anim.spWasActive = false;
     anim.spDeployFlash = 0;
-    anim.lastFallbackBeatAt = -10;
-    anim.lastFallbackSnareAt = -10;
 
     // Estimate average BPM from beatLines if available
     if (songData.beatLines.length >= 4) {
@@ -1595,7 +1424,7 @@
   }
 
   function isVocalsActiveAt(t, liveVocalRms) {
-    if (liveVocalRms > 0.085) return true;
+    if (liveVocalRms > 0.035) return true;
     const vn = songData.vocalNotes;
     if (vn.length) {
       let lo = 0, hi = vn.length - 1;
@@ -1604,15 +1433,15 @@
         if (vn[mid].endTime < t - 0.15) lo = mid + 1;
         else hi = mid - 1;
       }
-      if (lo < vn.length && vn[lo].startTime <= t + 0.35 && vn[lo].endTime >= t - 0.15) {
+      if (lo < vn.length && vn[lo].startTime <= t + 0.14 && vn[lo].endTime >= t - 0.15) {
         return true;
       }
     }
     const ly = songData.lyrics;
-    if (ly.length) {
+    if (!vn.length && ly.length) {
       for (let i = 0; i < ly.length; i++) {
         const p = ly[i];
-        if (p.time > t + 0.35) break;
+        if (p.time > t + 0.14) break;
         if (p.endTime >= t - 0.12) return true;
       }
     }
@@ -1648,8 +1477,8 @@
     const gNps = gCount / winLen;
     const dNps = dCount / winLen;
     const vocalNow = isVocalsActiveAt(t, liveVocalRms);
-    const drumsPlaying = dCount > 0 || audioEnergy.kick > 0.30 || audioEnergy.mid > 0.28;
-    const bassPlaying = bCount > 0 || audioEnergy.bass > 0.35;
+    const drumsPlaying = dCount > 0 || (!songData.drumHits.length && (audioEnergy.kick > 0.30 || audioEnergy.mid > 0.28));
+    const bassPlaying = bCount > 0 || (!songData.bassNotes.length && audioEnergy.bass > 0.35);
 
     const vocalJustEntered = vocalNow && anim.vocalSilentBeforeEnter;
     if (vocalNow) {
@@ -1672,45 +1501,26 @@
     }
 
     let nextCam = null;
-
-    if (spJustTriggered && anim.currentCam !== 'ARENA' && anim.currentCam !== 'GUITAR') {
-      nextCam = 'ARENA';
-    } else if (venueTarget && holdSec >= 0.9) {
-      nextCam = soloActive ? 'SOLO' : mapVenueTargetToCam(venueTarget);
-    } else if (soloActive && holdSec >= 1.2) {
-      nextCam = (Math.floor(t / 2.6) % 2 === 0) ? 'SOLO' : 'GUITAR';
-    } else if (
-      holdSec >= 0.85 &&
-      ((drumsPlaying && gCount === 0 && !vocalNow && bCount === 0) || (dNps >= 4.6 && !soloActive && !vocalNow))
-    ) {
-      nextCam = 'DRUMS';
-    } else if (
-      holdSec >= 0.9 &&
-      ((bCount > 0 || bassPlaying) && gCount === 0 && !vocalNow && dNps < 4.0)
-    ) {
-      nextCam = 'BASS';
-    } else if (vocalJustEntered && holdSec >= 0.85 && !soloActive) {
-      nextCam = songData.gameMode === 'vocals' ? 'VOCALS' : (gNps < 4.2 ? 'VOCALS' : 'DUO');
-    } else if (holdSec >= 2.25 && (isDownbeat || holdSec >= 4.2)) {
-      if (songData.gameMode === 'vocals') {
-        const pool = vocalNow ? ['VOCALS', 'DUO', 'VOCALS', 'STAGE', 'DRUMS'] : ['STAGE', 'GUITAR', 'DRUMS', 'BASS', 'ARENA'];
-        anim.lastCamRotateIdx = (anim.lastCamRotateIdx + 1) % pool.length;
-        nextCam = pool[anim.lastCamRotateIdx];
-      } else if (gNps >= 5.6) {
-        nextCam = anim.currentCam === 'SOLO' ? 'GUITAR' : 'SOLO';
-      } else if (vocalNow) {
-        const pool = ['VOCALS', 'GUITAR', 'DUO', 'DRUMS', 'STAGE', 'BASS'];
-        anim.lastCamRotateIdx = (anim.lastCamRotateIdx + 1) % pool.length;
-        nextCam = pool[anim.lastCamRotateIdx];
-      } else if (gCount > 0) {
-        const pool = ['GUITAR', 'GUITAR', 'DRUMS', 'STAGE', 'GUITAR', 'BASS'];
-        anim.lastCamRotateIdx = (anim.lastCamRotateIdx + 1) % pool.length;
-        nextCam = pool[anim.lastCamRotateIdx];
-      } else {
-        const pool = CAM_MODES_AUTO;
-        anim.lastCamRotateIdx = (anim.lastCamRotateIdx + 1) % pool.length;
-        nextCam = pool[anim.lastCamRotateIdx];
+    const beatCut=isDownbeat || anim.beatPhase<.08 || holdSec>=4.5;
+    if(spJustTriggered && anim.camCutTime<anim.spStartedAt) nextCam='ARENA';
+    else if(venueTarget && holdSec>=.85) nextCam=mapVenueTargetToCam(venueTarget);
+    else if(holdSec>=1 && beatCut) {
+      if(soloActive) nextCam=anim.currentCam==='SOLO'?'GUITAR':'SOLO';
+      else if(vocalNow && (vocalJustEntered || !anim.wasSinging)) nextCam='VOCALS';
+      else if(dNps>=4.6 && !vocalNow && gNps<4 && holdSec<2.4) nextCam='DRUMS';
+      else if(holdSec>=2.2 || !vocalNow && anim.currentCam==='VOCALS') {
+        const pool=[];
+        if(vocalNow) pool.push('VOCALS');
+        if(gCount) pool.push(gNps>=5.6?'SOLO':'GUITAR');
+        if(drumsPlaying) pool.push('DRUMS');
+        if(vocalNow && gCount) pool.push('DUO');
+        if(bassPlaying) pool.push('BASS');
+        if(pool.length>1 || !pool.length || holdSec>5) pool.push('STAGE','ARENA');
+        anim.lastCamRotateIdx%=pool.length;
+        nextCam=pool[anim.lastCamRotateIdx++];
+        if(nextCam===anim.currentCam && pool.length>1) nextCam=pool[anim.lastCamRotateIdx++%pool.length];
       }
+      anim.wasSinging=vocalNow;
     }
 
     if (nextCam && nextCam !== anim.currentCam) {
@@ -1781,14 +1591,27 @@
 
     const safeDt = Math.min(0.05, Math.max(0.001, dt));
 
-    // Rewind cursors cleanly if song looped/restarted or seeked backwards
-    if (songTime < lastSongTime - 0.5) {
+    // Rebuild contacts and cue cursors on restarts, practice jumps and seeks.
+    if (songTime < lastSongTime - .03 || songTime-lastSongTime>.55) {
+      for (const piece in drummer.pieces) drummer.pieces[piece].time=-99;
+      for (const stick of drummer.sticks) stick.last=null;
+      anim.vocalActiveSmooth=0;
+      anim.spWasActive=false;
+      anim.wasSinging=false;
+      anim.vocalOpen=0;
+      anim.guitarTilt=0;
+      guitarist.slide=bassist.slide=null;
+      for(const player of [guitarist,bassist]) {
+        player.pick=player.energy=player.solo=player.ring=player.lag=player.velocity=0;
+      }
       drumCursor = 0;
       guitarCursor = 0;
       bassCursor = 0;
       venueCursor = 0;
       lastBeatIndex = -1;
-      anim.camCutTime = songTime;
+      anim.camCutTime = songTime - 3;
+      anim.vocalSilentBeforeEnter=true;
+      anim.lastCamRotateIdx=0;
     }
     lastSongTime = songTime;
 
@@ -1824,319 +1647,52 @@
       anim.beatPhase = ((songTime / beatSec) % 1 + 1) % 1;
     }
 
-    // --- 1. Trigger Real Chart Drum Hits (Strict 1-to-1 Per-Drum Part, Pro Drums Aware!) ---
-    if (songData.drumHits.length > 0) {
-      while (drumCursor < songData.drumHits.length && songData.drumHits[drumCursor].t <= songTime + 0.015) {
-        const hit = songData.drumHits[drumCursor];
-        if (songTime - hit.t <= 0.14) {
-          if (hit.lane === 0) {
-            // KICK ONLY (foot pedal stomp, zero arm trigger)
-            anim.kickPulse = 1.0;
-          } else if (hit.lane === 1) {
-            // SNARE ONLY (left hand stick strike)
-            anim.snareHit = 1.0;
-            anim.drumTargetL = 'snare';
-          } else if (hit.lane === 2) {
-            // YELLOW: High Tom if Pro Drum tom flag, else Hi-Hat ONLY
-            if (hit.tom) {
-              anim.tomHitL = 1.0;
-              anim.drumTargetL = 'tomL';
-            } else {
-              anim.hihatHit = 1.0;
-              anim.drumTargetR = 'hihat';
-            }
-          } else if (hit.lane === 3) {
-            // BLUE: Mid Tom if Pro Drum tom flag, else Ride Cymbal ONLY
-            if (hit.tom) {
-              anim.tomHitR = 1.0;
-              anim.drumTargetR = 'tomR';
-            } else {
-              anim.rideHit = 1.0;
-              anim.crashOscR = 0.42;
-              anim.drumTargetR = 'ride';
-            }
-          } else if (hit.lane === 4) {
-            // GREEN: Floor Tom if Pro Drum tom flag, else SINGLE Crash Cymbal alternating L/R
-            if (hit.tom) {
-              anim.floorTomHit = 1.0;
-              anim.drumTargetR = 'floorTom';
-            } else {
-              anim.crashToggle = 1 - anim.crashToggle;
-              if (anim.crashToggle === 0) {
-                anim.crashL = 1.0;
-                anim.crashOscL = 0.85;
-                anim.drumTargetL = 'crashL';
-              } else {
-                anim.crashR = 1.0;
-                anim.crashOscR = 0.85;
-                anim.drumTargetR = 'crashR';
-              }
-            }
-          }
-        }
-        drumCursor++;
-      }
-    } else {
-      // Uncharted drums fallback: separate Kick (1/3), Snare (2/4), and Hi-Hat (8ths) — never all at once!
-      if (energy.kick > 0.45 && songTime - anim.lastFallbackBeatAt > 0.36) {
-        anim.kickPulse = 0.92;
-        anim.lastFallbackBeatAt = songTime;
-      } else if (anim.beatPhase > 0.46 && anim.beatPhase < 0.56 && energy.mid > 0.25 && songTime - anim.lastFallbackSnareAt > 0.42) {
-        anim.snareHit = 0.9;
-        anim.drumTargetL = 'snare';
-        anim.lastFallbackSnareAt = songTime;
-      } else if (energy.high > 0.28 && songTime - anim.lastFallbackHatAt > 0.22) {
-        anim.hihatHit = 0.72;
-        anim.drumTargetR = 'hihat';
-        anim.lastFallbackHatAt = songTime;
-      }
+    animateDrums(songTime,energy);
+    const decay=(v,speed)=>v*Math.exp(-safeDt*speed);
+    const ease=(v,target,speed)=>target+decay(v-target,speed);
+    const beat=bl.length>=2 && lastBeatIndex>=0 && lastBeatIndex<bl.length-1
+      ? lastBeatIndex+anim.beatPhase : songTime*anim.bpmEst/60;
+    if(!soloActive && songData.solos.length) {
+      soloActive=songData.solos.some(s=>s.startTime<=songTime && songTime<s.endTime);
     }
-
-    // --- 2. Trigger Guitar Notes & Fret Position ---
-    if (songData.guitarNotes.length > 0) {
-      while (guitarCursor < songData.guitarNotes.length && songData.guitarNotes[guitarCursor].time <= songTime + 0.02) {
-        const gn = songData.guitarNotes[guitarCursor];
-        if (songTime - gn.time <= 0.18) {
-          anim.guitarStrum = 1.0;
-          anim.guitarStrumDir = -anim.guitarStrumDir;
-          const lane = (gn.lanes && gn.lanes[0] !== undefined && gn.lanes[0] <= 4) ? gn.lanes[0] : 2;
-          anim.guitarFretTarget = lane / 4;
-        }
-        guitarCursor++;
-      }
-    } else if (energy.mid > 0.42 && songTime - anim.lastFallbackSnareAt < 0.05) {
-      anim.guitarStrum = 0.72;
-      anim.guitarStrumDir = -anim.guitarStrumDir;
+    anim.guitarTilt=ease(anim.guitarTilt,spActive?1:0,5.7);
+    function strings(r,notes,isBass) {
+      let i=isBass?bassCursor:guitarCursor;
+      while(i<notes.length && notes[i].time<=songTime+.012) i++;
+      if(isBass) bassCursor=i;
+      else guitarCursor=i;
+      const note=notes[i-1];
+      const age=note?songTime-note.time:Infinity;
+      const held=heldFrets && (songData.activeInstrument==='bass')===isBass;
+      const signal=isBass?energy.bass:energy.mid;
+      const playing=notes.length?age<(note?.durationSec||0)+.34:signal>.32;
+      let lane=note?.lanes?.[0]??2;
+      if(held) for(let j=0;j<5;j++) if(heldFrets[j]) lane=j;
+      const fret=lane>=0 && lane<=4?lane/4:0;
+      r.slide=ease(r.slide??fret,fret,21);
+      r.energy=ease(r.energy||0,playing||soloActive&&!isBass?1:0,7);
+      const pulse=notes.length?Math.exp(-Math.max(0,age)*17):playing?1-(beat*2-Math.floor(beat*2)):.5;
+      const direction=(notes.length?i:Math.floor(beat*2))%2?1:-1;
+      const tilt=anim.guitarTilt*(isBass ? 0.51:1);
+      r.solo=ease(r.solo||0,soloActive&&!isBass?1:0,5);
+      const sustain=note && note.durationSec>.45 && age>.1 && age<note.durationSec;
+      r.ring=ease(r.ring||0,sustain?1:0,6);
+      const accent=notes.length ? pulse*(note?.isChord?1:.52) : pulse*r.energy;
+      StageBand.pose(r,songTime,beat,safeDt,r.energy,tilt,0,r.solo,accent,r.ring);
+      StageBand.playStrings(r,r.slide,pulse,direction,tilt,beat);
     }
-
-    // Override guitarist's left fretting hand with the player's actual held fret in Legends of Fret!
-    if (heldFrets && heldFrets.length === 5) {
-      let maxHeld = -1;
-      for (let i = 0; i < 5; i++) if (heldFrets[i]) maxHeld = i;
-      if (maxHeld >= 0) anim.guitarFretTarget = maxHeld / 4;
-    }
-
-    // --- 3. Trigger Bass Notes & Fret Position ---
-    if (songData.bassNotes.length > 0) {
-      while (bassCursor < songData.bassNotes.length && songData.bassNotes[bassCursor].time <= songTime + 0.02) {
-        const bn = songData.bassNotes[bassCursor];
-        if (songTime - bn.time <= 0.18) {
-          anim.bassPluck = 1.0;
-          anim.bassPluckDir = -anim.bassPluckDir;
-          const lane = (bn.lanes && bn.lanes[0] !== undefined && bn.lanes[0] <= 4) ? bn.lanes[0] : 1;
-          anim.bassFretTarget = lane / 4;
-        }
-        bassCursor++;
-      }
-    } else if (energy.bass > 0.44 && songTime - anim.lastFallbackBeatAt < 0.06) {
-      anim.bassPluck = 0.72;
-      anim.bassPluckDir = -anim.bassPluckDir;
-    }
-
-    // --- 4. Vocalist Intensity & Jaw Sync ---
-    const vocalNow = isVocalsActiveAt(songTime, liveVocalRms);
-    if (liveVocalRms > 0.06) {
-      anim.vocalOpen = Math.min(1, liveVocalRms * 5.2);
-      if (liveVocalPitch > 36) anim.vocalPitchNorm = Math.max(0, Math.min(1, (liveVocalPitch - 48) / 28));
-    } else if (vocalNow) {
-      const syllWave = 0.45 + 0.45 * Math.sin(songTime * 11.5);
-      anim.vocalOpen = syllWave;
-      anim.vocalPitchNorm = 0.5 + 0.25 * Math.sin(songTime * 2.4);
-    } else {
-      anim.vocalOpen *= Math.exp(-safeDt * 12);
-    }
-    anim.vocalActiveSmooth += ((vocalNow ? 1 : 0) - anim.vocalActiveSmooth) * Math.min(1, safeDt * 7);
-
-    // Decay animation envelopes
-    const decay = (v, rate) => v * Math.exp(-safeDt * rate);
-    anim.kickPulse = decay(anim.kickPulse, 11);
-    anim.snareHit = decay(anim.snareHit, 12);
-    anim.hihatHit = decay(anim.hihatHit, 14);
-    anim.tomHitL = decay(anim.tomHitL, 12);
-    anim.tomHitR = decay(anim.tomHitR, 12);
-    anim.floorTomHit = decay(anim.floorTomHit, 11);
-    anim.rideHit = decay(anim.rideHit, 12);
-    anim.crashL = decay(anim.crashL, 6.2);
-    anim.crashR = decay(anim.crashR, 6.2);
-    anim.crashOscL = decay(anim.crashOscL, 2.8);
-    anim.crashOscR = decay(anim.crashOscR, 2.8);
-    anim.guitarStrum = decay(anim.guitarStrum, 13);
-    anim.bassPluck = decay(anim.bassPluck, 11);
-    anim.guitarFretSmooth += (anim.guitarFretTarget - anim.guitarFretSmooth) * Math.min(1, safeDt * 14);
-    anim.bassFretSmooth += (anim.bassFretTarget - anim.bassFretSmooth) * Math.min(1, safeDt * 11);
-    anim.guitarTilt += ((spActive ? 1.0 : 0) - anim.guitarTilt) * Math.min(1, safeDt * 5.2);
-
-    const bob = Math.sin(anim.beatPhase * Math.PI * 2);
-    const beatBounce = Math.abs(Math.sin(anim.beatPhase * Math.PI));
-
-    // Exact 2-bone analytical IK solver (torso-local space, zero allocations)
-    const solveArmIK = (arm, targetLocal, poleLocal) => {
-      const L1 = 0.30;
-      const L2 = 0.29;
-      ikShoulderPos.set(arm.side * 0.32, 0.48, 0);
-      ikDiff.subVectors(targetLocal, ikShoulderPos);
-      const rawDist = ikDiff.length();
-      if (rawDist < 1e-4) return;
-      const d = Math.max(0.06, Math.min(L1 + L2 - 0.004, rawDist));
-      ikDir.copy(ikDiff).multiplyScalar(1 / rawDist);
-      const cosA = Math.max(-1, Math.min(1, (L1 * L1 + d * d - L2 * L2) / (2 * L1 * d)));
-      const a = L1 * cosA;
-      const h = Math.sqrt(Math.max(0, L1 * L1 - a * a));
-      ikPoleVec.subVectors(poleLocal, ikShoulderPos);
-      ikBend.copy(ikPoleVec).addScaledVector(ikDir, -ikPoleVec.dot(ikDir));
-      if (ikBend.lengthSq() < 1e-6) {
-        ikBend.copy(ikFallbackPole).addScaledVector(ikDir, -ikFallbackPole.dot(ikDir));
-      }
-      ikBend.normalize();
-      ikElbowPos.copy(ikShoulderPos).addScaledVector(ikDir, a).addScaledVector(ikBend, h);
-      ikUpperDir.subVectors(ikElbowPos, ikShoulderPos).normalize();
-      arm.shoulder.quaternion.setFromUnitVectors(ikDown, ikUpperDir);
-      ikForeDir.subVectors(targetLocal, ikElbowPos).normalize();
-      ikInvQuat.copy(arm.shoulder.quaternion).invert();
-      ikForeDir.applyQuaternion(ikInvQuat);
-      arm.elbow.quaternion.setFromUnitVectors(ikDown, ikForeDir);
-    };
-
-    // --- 5. Animate Lead Guitarist ("AXEL") with Locked 2-Bone IK ---
-    if (guitarist) {
-      const intense = soloActive || spActive ? 1.35 : 1.0;
-      guitarist.hips.position.y = 0.94 - beatBounce * 0.032 * intense - (soloActive ? 0.035 : 0);
-      guitarist.torso.rotation.x = 0.10 + bob * 0.055 * intense;
-      guitarist.torso.rotation.y = Math.sin(songTime * 0.95) * 0.09;
-      guitarist.headPivot.rotation.x = 0.14 + bob * 0.18 * intense;
-      guitarist.guitarPivot.rotation.set(0.05, 0.16, -1.16 + anim.guitarTilt * 0.82 + bob * 0.025);
-      guitarist.root.updateMatrixWorld(true);
-
-      // Left fretting hand (+X) glued directly along the Flying-V rosewood neck!
-      ikWorldPt.set(0.0, 0.28 + (1 - anim.guitarFretSmooth) * 0.56, 0.044);
-      guitarist.guitarPivot.localToWorld(ikWorldPt);
-      ikTarget.copy(ikWorldPt);
-      guitarist.torso.worldToLocal(ikTarget);
-      ikPole.set(0.65, -0.45, 0.12);
-      solveArmIK(guitarist.armL, ikTarget, ikPole);
-
-      // Right strumming hand (-X) swinging cleanly across the pickups/strings!
-      const sArc = Math.sin(anim.guitarStrum * Math.PI) * anim.guitarStrumDir * 0.095;
-      ikWorldPt.set(-0.01 + sArc, -0.04 + Math.abs(sArc) * 0.45, 0.074);
-      guitarist.guitarPivot.localToWorld(ikWorldPt);
-      ikTarget.copy(ikWorldPt);
-      guitarist.torso.worldToLocal(ikTarget);
-      ikPole.set(-0.72, -0.10, -0.22);
-      solveArmIK(guitarist.armR, ikTarget, ikPole);
-    }
-
-    // --- 6. Animate Lead Singer ("JOHNNY") ---
-    if (vocalist) {
-      const va = anim.vocalActiveSmooth;
-      vocalist.hips.position.y = 0.94 - beatBounce * 0.032;
-      vocalist.torso.rotation.x = 0.06 + va * 0.16 + bob * 0.05;
-      vocalist.headPivot.rotation.x = -0.04 + va * (0.10 - anim.vocalPitchNorm * 0.16) + bob * 0.12 * (1 - va * 0.5);
-      vocalist.jawPivot.rotation.x = anim.vocalOpen * 0.34;
-      vocalist.micStandPivot.rotation.x = -va * 0.14;
-      vocalist.root.updateMatrixWorld(true);
-      vocalist.micStandPivot.updateMatrixWorld(true);
-
-      // Right hand (-X) grips the chrome Shure-55 stand when singing
-      if (va > 0.25) {
-        ikWorldPt.set(-0.03, 1.48, -0.01);
-        vocalist.micStandPivot.localToWorld(ikWorldPt);
-        ikTarget.copy(ikWorldPt);
-        vocalist.torso.worldToLocal(ikTarget);
-        ikPole.set(-0.55, -0.05, 0.0);
-        solveArmIK(vocalist.armR, ikTarget, ikPole);
-      } else {
-        vocalist.armR.shoulder.rotation.set(-0.18, 0, -0.18);
-        vocalist.armR.elbow.rotation.set(-0.35, 0, -0.25);
-      }
-      // Left arm (+X) gestures expressively or throws fist during solo!
-      if (soloActive || spActive) {
-        vocalist.armL.shoulder.rotation.set(-2.35 + bob * 0.22, 0, 0.24);
-        vocalist.armL.elbow.rotation.set(-0.42, 0, 0);
-      } else {
-        vocalist.armL.shoulder.rotation.set(-0.45 - va * 0.38 + Math.sin(songTime * 2.0) * 0.16, 0, 0.24);
-        vocalist.armL.elbow.rotation.set(-0.78 + Math.sin(songTime * 2.8) * 0.18, 0, 0);
-      }
-    }
-
-    // --- 7. Animate Drummer ("STICKS") & 7-Piece Kit with Strict 1-to-1 IK Strikes ---
-    if (drummer) {
-      const k = drummer.kit;
-      drummer.torso.rotation.x = 0.14 + anim.kickPulse * 0.04 + bob * 0.04;
-      drummer.headPivot.rotation.x = 0.14 + bob * 0.15;
-      // Kick ONLY stomps right leg pedal (-X leg)
-      drummer.legR.legPivot.rotation.x = -1.25 + anim.kickPulse * 0.16;
-      drummer.legR.kneePivot.rotation.x = 1.25 - anim.kickPulse * 0.12;
-      drummer.root.updateMatrixWorld(true);
-      k.kit.updateMatrixWorld(true);
-
-      // Kit-local target coordinates for each exact drumhead/cymbal
-      const drumPts = {
-        snare: [0.34, 0.84, -0.10, anim.snareHit],
-        tomL: [0.20, 1.24, 0.12, anim.tomHitL],
-        crashL: [0.68, 1.56, 0.34, anim.crashL],
-        hihat: [0.68, 1.07, 0.06, anim.hihatHit],
-        tomR: [-0.22, 1.22, 0.12, anim.tomHitR],
-        floorTom: [-0.56, 0.82, -0.12, anim.floorTomHit],
-        ride: [-0.72, 1.50, 0.26, anim.rideHit],
-        crashR: [-0.74, 1.56, 0.28, anim.crashR]
-      };
-
-      const dL = drumPts[anim.drumTargetL] || drumPts.snare;
-      const liftL = 0.20 - Math.sin(Math.min(1, dL[3]) * Math.PI) * 0.22;
-      ikWorldPt.set(dL[0], dL[1] + liftL, dL[2] - 0.14);
-      k.kit.localToWorld(ikWorldPt);
-      ikTarget.copy(ikWorldPt);
-      drummer.torso.worldToLocal(ikTarget);
-      ikPole.set(0.65, 0.10, -0.15);
-      solveArmIK(drummer.armL, ikTarget, ikPole);
-
-      const dR = drumPts[anim.drumTargetR] || drumPts.hihat;
-      const liftR = 0.20 - Math.sin(Math.min(1, dR[3]) * Math.PI) * 0.22;
-      ikWorldPt.set(dR[0], dR[1] + liftR, dR[2] - 0.14);
-      k.kit.localToWorld(ikWorldPt);
-      ikTarget.copy(ikWorldPt);
-      drummer.torso.worldToLocal(ikTarget);
-      ikPole.set(-0.65, 0.10, -0.15);
-      solveArmIK(drummer.armR, ikTarget, ikPole);
-
-      // Exact single-part hardware response
-      const kScale = 1 + anim.kickPulse * 0.075;
-      k.kickGroup.scale.set(kScale, kScale, 1 + anim.kickPulse * 0.03);
-      k.snareHead.scale.setScalar(1 + anim.snareHit * 0.08);
-      k.tomL.scale.setScalar(1 + anim.tomHitL * 0.08);
-      k.tomR.scale.setScalar(1 + anim.tomHitR * 0.08);
-      k.floorTom.scale.setScalar(1 + anim.floorTomHit * 0.08);
-      k.hhDisc.position.y = 1.04 - anim.hihatHit * 0.03;
-      k.crashLPivot.rotation.x = Math.sin(songTime * 28) * anim.crashOscL * 0.34;
-      k.crashRPivot.rotation.x = Math.cos(songTime * 26) * anim.crashOscR * 0.34;
-    }
-
-    // --- 8. Animate Bassist ("PANDORA") with Locked 2-Bone IK ---
-    if (bassist) {
-      bassist.hips.position.y = 0.94 - beatBounce * 0.03;
-      bassist.torso.rotation.x = 0.09 + bob * 0.05;
-      bassist.torso.rotation.y = Math.cos(songTime * 0.85) * 0.11;
-      bassist.headPivot.rotation.x = 0.12 + bob * 0.15;
-      bassist.bassPivot.rotation.set(0.05, 0.16, -1.14 + bob * 0.02);
-      bassist.root.updateMatrixWorld(true);
-
-      // Left fretting hand (+X) glued directly along the Thunderbird bass neck!
-      ikWorldPt.set(0.0, 0.30 + (1 - anim.bassFretSmooth) * 0.66, 0.044);
-      bassist.bassPivot.localToWorld(ikWorldPt);
-      ikTarget.copy(ikWorldPt);
-      bassist.torso.worldToLocal(ikTarget);
-      ikPole.set(0.65, -0.45, 0.12);
-      solveArmIK(bassist.armL, ikTarget, ikPole);
-
-      // Right plucking hand (-X) resting right over bass pickups!
-      const pArc = Math.sin(anim.bassPluck * Math.PI) * anim.bassPluckDir * 0.075;
-      ikWorldPt.set(pArc, -0.02 + Math.abs(pArc) * 0.35, 0.074);
-      bassist.bassPivot.localToWorld(ikWorldPt);
-      ikTarget.copy(ikWorldPt);
-      bassist.torso.worldToLocal(ikTarget);
-      ikPole.set(-0.72, -0.10, -0.22);
-      solveArmIK(bassist.armR, ikTarget, ikPole);
-    }
+    strings(guitarist,songData.guitarNotes,false);
+    strings(bassist,songData.bassNotes,true);
+    const vocalNow=isVocalsActiveAt(songTime,liveVocalRms);
+    const mouth=liveVocalRms>.035?Math.min(1,liveVocalRms*6.2):
+      vocalNow ? 0.52+.38*Math.sin(songTime*14.5):0;
+    anim.vocalOpen=ease(anim.vocalOpen,mouth,22);
+    anim.vocalPitchNorm=ease(anim.vocalPitchNorm,liveVocalPitch>36?
+      Math.max(0,Math.min(1,(liveVocalPitch-48)/28)):.5+.25*Math.sin(songTime*2.4),9);
+    anim.vocalActiveSmooth=ease(anim.vocalActiveSmooth,vocalNow?1:0,6);
+    StageBand.pose(vocalist,songTime,beat,safeDt,anim.vocalActiveSmooth,0,0);
+    StageBand.sing(vocalist,songTime,beat,anim.vocalActiveSmooth,anim.vocalOpen,anim.vocalPitchNorm);
+    StageBand.pose(drummer,songTime,beat,safeDt,.7,0,anim.kickPulse);
 
     // Speaker grills subtly pump with the kick drum!
     const cabPump = 1 + anim.kickPulse * 0.022;
@@ -2184,24 +1740,24 @@
       const b = parBeams[i];
       const f = parFlares[i];
       b.rotation.z = Math.sin(songTime * (spActive ? 1.85 : 0.72) + i * 0.95) * 0.42;
-      b.rotation.x = 0.26 + Math.sin(songTime * 0.55 + i * 1.1) * 0.14;
+      b.rotation.x = -0.24 + Math.sin(songTime * 0.55 + i * 1.1) * 0.14;
       if (spActive) {
         tmpColor.setHSL(0.52 + 0.04 * Math.sin(songTime * 6 + i), 0.92, 0.62);
       } else if (isLowRock) {
         tmpColor.setRGB(0.88, 0.12, 0.10);
       } else {
-        const hue = (b.userData.baseHue + songTime * 0.008) % 1;
+        const hue = ((lineup==='goth'?(i%2 ? 0.74:.96):b.userData.baseHue) + 0.018 * Math.sin(songTime*.85)) % 1;
         tmpColor.setHSL(hue, 0.85, 0.55);
       }
       b.material.color.copy(tmpColor);
-      b.material.opacity = (spActive ? 0.12 : 0.068) + anim.kickPulse * 0.05 + anim.spDeployFlash * 0.14;
+      b.material.opacity = (spActive ? 0.17 : 0.103) + anim.kickPulse * 0.05 + anim.spDeployFlash * 0.14;
       f.material.color.copy(tmpColor);
       f.material.opacity = (spActive ? 0.92 : 0.58) + anim.kickPulse * 0.25;
     }
 
     if (spActive) {
       keyLight.color.setHex(0xc8f6ff);
-      keyLight.intensity = 1.65 + anim.spDeployFlash * 1.2;
+      keyLight.intensity = 1.14 + anim.spDeployFlash * .41;
       rimLeftLight.color.setHex(0x28e0ff);
       rimRightLight.color.setHex(0x52c8ff);
       scene.fog.color.setHex(0x061622);
@@ -2212,11 +1768,11 @@
       rimRightLight.color.setHex(0x9e1212);
       scene.fog.color.setHex(0x160303);
     } else {
-      keyLight.color.setHex(0xffe0b2);
-      keyLight.intensity = 1.22 + anim.kickPulse * 0.22;
-      rimLeftLight.color.setHex(0xff4222);
-      rimRightLight.color.setHex(0x3898ff);
-      scene.fog.color.setHex(0x070306);
+      keyLight.color.setHex(0xffcfac);
+      keyLight.intensity = .84 + anim.kickPulse * .105;
+      rimLeftLight.color.setHex(lineup==='goth'?0xbd0845:0xff0127);
+      rimRightLight.color.setHex(lineup==='goth'?0x6424ff:0x05acff);
+      scene.fog.color.setHex(0x030109);
     }
 
     updatePyro(safeDt, spActive);
@@ -2241,9 +1797,14 @@
       preset.pos[1] + swY,
       preset.pos[2] + preset.dollyZ * driftT
     );
-    camera.fov = preset.fov;
+    camera.fov = 2*Math.atan(Math.tan(preset.fov*Math.PI/360)*Math.max(1,
+      (['STAGE','ARENA','DUO'].includes(anim.currentCam)?1.54:1.04)/camera.aspect))*180/Math.PI;
     camera.updateProjectionMatrix();
-    camera.lookAt(preset.look[0] + swX * 0.25, preset.look[1], preset.look[2]);
+    const focus=anim.currentCam==='BASS'?bassist:
+      (anim.currentCam==='SOLO'||anim.currentCam==='GUITAR'?guitarist:null);
+    const followX=focus?focus.hips.position.x*.67-focus.chest.rotation.z*.31:0;
+    const followY=focus?(focus.hips.position.y-.895)*.82:0;
+    camera.lookAt(preset.look[0]+swX*.25+followX,preset.look[1]+followY,preset.look[2]);
 
     renderer.render(scene, camera);
   }
@@ -2259,6 +1820,9 @@
     getCurrentCameraLabel,
     forceNextCut,
     cycleCameraOverride,
-    getCameraOverride
+    getCameraOverride,
+    setGuestMode,
+    getGuestRole: () => guestRole,
+    getBandName: () => bands[lineup]
   };
 })();

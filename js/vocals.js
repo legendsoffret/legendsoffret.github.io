@@ -1417,6 +1417,7 @@
           bandCues: { drums: [], venueCuts: [] }
         },
         gameMode: 'vocals',
+        genre: cfg.songMeta?.genre,
         activeInstrument: 'vocals'
       });
       window.Stage3D.setStageVisible(true);

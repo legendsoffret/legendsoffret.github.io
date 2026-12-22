@@ -1228,6 +1228,24 @@ input[type="range"] {
   cursor: pointer;
 }
 
+.mic-fx-head { flex-wrap: wrap; }
+.stage-band-select {
+  display: flex;
+  flex: 1 1 206px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  color: var(--brass-bright);
+  font: 700 12px var(--font-poster);
+  letter-spacing: .5px;
+}
+.stage-band-select .gh-select {
+  flex: 1;
+  min-width: 0;
+  padding: 3px 6px;
+  font-size: 12px;
+}
+
 .setup-toggles {
   display: flex;
   flex-wrap: wrap;
