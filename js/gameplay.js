@@ -1218,6 +1218,7 @@
       rafId = null;
     }
     document.body.classList.remove('sp-active');
+    clearCenterToast();
     window.AudioEngine.stopPlayback();
   }
 
@@ -1229,13 +1230,25 @@
     }
   }
 
+  function clearCenterToast() {
+    if (toastTimer !== null) clearTimeout(toastTimer);
+    toastTimer = null;
+    const el = document.getElementById('hud-center-toast');
+    if (el) el.classList.add('hidden');
+  }
+
   function showCenterToast(msg, durationMs = 1200) {
     const el = document.getElementById('hud-center-toast');
     if (!el) return;
+    // Keep every gameplay message and its timing; only distinguish HUD color.
+    // Avoid geometry reads, animation restarts, forced layout or per-frame work.
+    el.dataset.tone = msg.startsWith('STAR POWER') ? 'power'
+      : /SOLO/.test(msg) ? 'solo'
+      : msg === 'GET READY' ? 'ready' : 'streak';
     el.textContent = msg;
     el.classList.remove('hidden');
-    if (toastTimer) clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => el.classList.add('hidden'), durationMs);
+    if (toastTimer !== null) clearTimeout(toastTimer);
+    toastTimer = setTimeout(clearCenterToast, durationMs);
   }
 
   function setText(id, val) {

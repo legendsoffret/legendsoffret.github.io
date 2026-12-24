@@ -57,6 +57,14 @@
   let cachedRailPointsL = [];
   let cachedRailPointsR = [];
   let currentLefty = false;
+  let cachedFlashGradient = null;
+  const verticalGradients = new Map();
+  let cachedSideVignette = null;
+  let cachedRailPathL = null;
+  let cachedRailPathR = null;
+  let meterTargetCache = null;
+  let meterJoltAnimation = null;
+  let meterJoltFrame = null;
 
   function init(canvasEl) {
     canvas = canvasEl;
@@ -73,6 +81,30 @@
     canvas.width = Math.floor(width * dpr);
     canvas.height = Math.floor(height * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    // Gradient coordinates live in the canvas's logical CSS-pixel space.
+    // Rebuild only when its backing store or viewport changes.
+    cachedFlashGradient = ctx.createRadialGradient(width * 0.5, height * 0.845 * 0.6,
+      40, width * 0.5, height * 0.845 * 0.6, Math.max(width, height) * 0.75);
+    cachedFlashGradient.addColorStop(0, 'rgba(185, 250, 255, 0.45)');
+    cachedFlashGradient.addColorStop(0.5, 'rgba(45, 225, 255, 0.20)');
+    cachedFlashGradient.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    meterTargetCache = null;
+    verticalGradients.clear();
+    cachedSideVignette = null;
+    cachedRailPointsL = [];
+    cachedRailPointsR = [];
+    cachedRailPathL = null;
+    cachedRailPathR = null;
+  }
+
+  function cachedVerticalGradient(key, topY, bottomY, stops) {
+    let gradient = verticalGradients.get(key);
+    if (!gradient) {
+      gradient = ctx.createLinearGradient(0, topY, 0, bottomY);
+      for (const [position, color] of stops) gradient.addColorStop(position, color);
+      verticalGradients.set(key, gradient);
+    }
+    return gradient;
   }
 
   function horizonFade(u) {
@@ -107,11 +139,13 @@
   }
 
   function getStarPowerMeterTargetPos() {
+    if (meterTargetCache) return meterTargetCache;
     const spEl = document.getElementById('hud-sp-card');
     if (spEl) {
       const rect = spEl.getBoundingClientRect();
       if (rect.width > 0) {
-        return { x: rect.left + rect.width * 0.5, y: rect.top + rect.height * 0.5 };
+        meterTargetCache = { x: rect.left + rect.width * 0.5, y: rect.top + rect.height * 0.5 };
+        return meterTargetCache;
       }
     }
     const leftBase = Math.max(16, width * 0.5 - 460);
@@ -145,6 +179,14 @@
     return pts;
   }
 
+  function makeLightningPath(pts) {
+    if (typeof Path2D === 'undefined') return null;
+    const path = new Path2D();
+    path.moveTo(pts[0].x, pts[0].y);
+    for (let i = 1; i < pts.length; i++) path.lineTo(pts[i].x, pts[i].y);
+    return path;
+  }
+
   function spawnLightningBolt({ x1, y1, x2, y2, displacement = 34, widthScale = 1.0, duration = 0.34, forks = 2, bowY = 0, color = SP_CYAN }) {
     const buildBranches = () => {
       const main = generateJaggedPath(x1, y1, x2, y2, displacement, 13, bowY);
@@ -166,7 +208,8 @@
           )
         );
       }
-      return { main, subForks };
+      return { main, subForks,
+        mainPath: makeLightningPath(main), forkPaths: subForks.map(makeLightningPath) };
     };
 
     const built = buildBranches();
@@ -221,12 +264,30 @@
 
     screenFlashAlpha = Math.max(screenFlashAlpha, 0.34);
 
-    // Pulse the Star Power meter housing bright electric cyan-white
+    // Restart the meter pulse without a synchronous forced layout inside
+    // the note-hit path. Use the existing CSS look through compositor animation.
     const spCard = document.getElementById('hud-sp-card');
     if (spCard) {
+      if (meterJoltAnimation) meterJoltAnimation.cancel();
+      if (meterJoltFrame !== null) cancelAnimationFrame(meterJoltFrame);
       spCard.classList.remove('sp-jolt');
-      void spCard.offsetWidth;
-      spCard.classList.add('sp-jolt');
+      if (typeof spCard.animate === 'function') {
+        meterJoltAnimation = spCard.animate([
+          { transform: 'scale(1.18)', borderColor: '#ffffff',
+            backgroundColor: 'rgba(120, 245, 255, 0.42)',
+            boxShadow: '0 0 38px #38e8ff, 0 0 16px #ffffff' },
+          { transform: 'scale(1)', borderColor: '#38e8ff',
+            backgroundColor: '#151110',
+            boxShadow: '5px 5px 0 #000, 0 0 18px rgba(56, 232, 255, 0.55)' }
+        ], { duration: 480, easing: 'ease-out' });
+      } else {
+        meterJoltFrame = requestAnimationFrame(() => {
+          meterJoltFrame = requestAnimationFrame(() => {
+            meterJoltFrame = null;
+            spCard.classList.add('sp-jolt');
+          });
+        });
+      }
     }
 
     for (const lane of targets) {
@@ -470,6 +531,13 @@
     lightningBolts.length = 0;
     shudderTimer = 0;
     screenFlashAlpha = 0;
+    meterTargetCache = null;
+    if (meterJoltAnimation) meterJoltAnimation.cancel();
+    meterJoltAnimation = null;
+    if (meterJoltFrame !== null) cancelAnimationFrame(meterJoltFrame);
+    meterJoltFrame = null;
+    const spCard = document.getElementById('hud-sp-card');
+    if (spCard) spCard.classList.remove('sp-jolt');
   }
 
   /* ==================== MAIN RENDER PIPELINE ==================== */
@@ -501,16 +569,10 @@
     const geom = getHighwayGeometry();
 
     // Optional lightning flash glow across the stage backdrop
-    if (screenFlashAlpha > 0.005) {
+    if (screenFlashAlpha > 0.005 && cachedFlashGradient) {
       ctx.save();
-      const flashGrad = ctx.createRadialGradient(
-        geom.centerX, geom.yStrike * 0.6, 40,
-        geom.centerX, geom.yStrike * 0.6, Math.max(width, height) * 0.75
-      );
-      flashGrad.addColorStop(0, `rgba(185, 250, 255, ${screenFlashAlpha * 0.45})`);
-      flashGrad.addColorStop(0.5, `rgba(45, 225, 255, ${screenFlashAlpha * 0.20})`);
-      flashGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
-      ctx.fillStyle = flashGrad;
+      ctx.fillStyle = cachedFlashGradient;
+      ctx.globalAlpha = screenFlashAlpha;
       ctx.fillRect(0, 0, width, height);
       ctx.restore();
     }
@@ -569,7 +631,12 @@
     ctx.lineTo(geom.centerX - pBot.halfW, pBot.y);
     ctx.closePath();
 
-    const boardGrad = ctx.createLinearGradient(0, pTop.y, 0, pBot.y);
+    const boardKey = spActive ? 'board:power' : neckTheme === 'ebony' ? 'board:ebony'
+      : neckTheme === 'translucent' ? 'board:translucent' : stage3dActive ? 'board:stage' : 'board:rosewood';
+    let boardGrad = verticalGradients.get(boardKey);
+    if (!boardGrad) {
+      boardGrad = ctx.createLinearGradient(0, pTop.y, 0, pBot.y);
+      verticalGradients.set(boardKey, boardGrad);
     if (spActive) {
       boardGrad.addColorStop(0, 'rgba(6, 22, 32, 0)');
       boardGrad.addColorStop(0.14, 'rgba(8, 28, 42, 0.94)');
@@ -596,6 +663,7 @@
       boardGrad.addColorStop(0.5, '#241610');
       boardGrad.addColorStop(1, '#120b08');
     }
+    }
     ctx.fillStyle = boardGrad;
     ctx.fill();
     ctx.shadowBlur = 0;
@@ -603,11 +671,15 @@
     ctx.save();
     ctx.clip();
 
-    const sideVignette = ctx.createLinearGradient(geom.centerX - pBot.halfW, 0, geom.centerX + pBot.halfW, 0);
-    sideVignette.addColorStop(0, 'rgba(0,0,0,0.38)');
-    sideVignette.addColorStop(0.14, 'rgba(0,0,0,0)');
-    sideVignette.addColorStop(0.86, 'rgba(0,0,0,0)');
-    sideVignette.addColorStop(1, 'rgba(0,0,0,0.38)');
+    let sideVignette = shudderTimer > 0 ? null : cachedSideVignette;
+    if (!sideVignette) {
+      sideVignette = ctx.createLinearGradient(geom.centerX - pBot.halfW, 0, geom.centerX + pBot.halfW, 0);
+      sideVignette.addColorStop(0, 'rgba(0,0,0,0.38)');
+      sideVignette.addColorStop(0.14, 'rgba(0,0,0,0)');
+      sideVignette.addColorStop(0.86, 'rgba(0,0,0,0)');
+      sideVignette.addColorStop(1, 'rgba(0,0,0,0.38)');
+      if (shudderTimer <= 0) cachedSideVignette = sideVignette;
+    }
     ctx.fillStyle = sideVignette;
     ctx.fillRect(geom.centerX - pBot.halfW, pTop.y + (pBot.y - pTop.y) * 0.12, pBot.halfW * 2, (pBot.y - pTop.y) * 0.88);
 
@@ -645,12 +717,10 @@
       stepCounter++;
     }
 
+    const divGrad = cachedVerticalGradient('divider', pTop.y, pBot.y,
+      [[0, 'rgba(255, 235, 200, 0)'], [0.16, 'rgba(255, 235, 200, 0.07)'], [1, 'rgba(255, 235, 200, 0.07)']]);
     for (let div = 1; div <= 4; div++) {
       const norm = -0.975 + div * 0.39;
-      const divGrad = ctx.createLinearGradient(0, pTop.y, 0, pBot.y);
-      divGrad.addColorStop(0, 'rgba(255, 235, 200, 0)');
-      divGrad.addColorStop(0.16, 'rgba(255, 235, 200, 0.07)');
-      divGrad.addColorStop(1, 'rgba(255, 235, 200, 0.07)');
       ctx.beginPath();
       ctx.moveTo(geom.centerX + norm * pTop.halfW, pTop.y);
       ctx.lineTo(geom.centerX + norm * pBot.halfW, pBot.y);
@@ -659,15 +729,13 @@
       ctx.stroke();
     }
 
+    const strCol = spActive ? '130, 240, 255' : '215, 200, 180';
+    const strAlpha = spActive ? 0.20 : 0.13;
+    const strGrad = cachedVerticalGradient(spActive ? 'string:power' : 'string:normal', pTop.y, pBot.y,
+      [[0, `rgba(${strCol}, 0)`], [0.16, `rgba(${strCol}, ${strAlpha})`], [1, `rgba(${strCol}, ${strAlpha})`]]);
     for (let lane = 0; lane < 5; lane++) {
       const topX = laneCenterX(lane, pTop.y, pTop.halfW, geom.centerX, false);
       const botX = laneCenterX(lane, pBot.y, pBot.halfW, geom.centerX, false);
-      const strGrad = ctx.createLinearGradient(0, pTop.y, 0, pBot.y);
-      const strCol = spActive ? '130, 240, 255' : '215, 200, 180';
-      const strAlpha = spActive ? 0.20 : 0.13;
-      strGrad.addColorStop(0, `rgba(${strCol}, 0)`);
-      strGrad.addColorStop(0.16, `rgba(${strCol}, ${strAlpha})`);
-      strGrad.addColorStop(1, `rgba(${strCol}, ${strAlpha})`);
       ctx.beginPath();
       ctx.moveTo(topX, pTop.y);
       ctx.lineTo(botX, pBot.y);
@@ -680,10 +748,8 @@
     ctx.restore();
 
     // Neck Side Binding Rails (smoothly fading in from 0 alpha at the top horizon!)
-    const railBackGrad = ctx.createLinearGradient(0, pTop.y, 0, pBot.y);
-    railBackGrad.addColorStop(0, 'rgba(5, 4, 4, 0)');
-    railBackGrad.addColorStop(0.16, 'rgba(5, 4, 4, 1)');
-    railBackGrad.addColorStop(1, 'rgba(5, 4, 4, 1)');
+    const railBackGrad = cachedVerticalGradient('rail:back', pTop.y, pBot.y,
+      [[0, 'rgba(5, 4, 4, 0)'], [0.16, 'rgba(5, 4, 4, 1)'], [1, 'rgba(5, 4, 4, 1)']]);
     ctx.strokeStyle = railBackGrad;
     ctx.lineWidth = 8;
     ctx.beginPath();
@@ -694,10 +760,8 @@
     ctx.stroke();
 
     const railHex = spActive ? '56, 232, 255' : (soloActive ? '242, 201, 107' : '201, 155, 66');
-    const railFgGrad = ctx.createLinearGradient(0, pTop.y, 0, pBot.y);
-    railFgGrad.addColorStop(0, `rgba(${railHex}, 0)`);
-    railFgGrad.addColorStop(0.16, `rgba(${railHex}, 1)`);
-    railFgGrad.addColorStop(1, `rgba(${railHex}, 1)`);
+    const railFgGrad = cachedVerticalGradient('rail:' + railHex, pTop.y, pBot.y,
+      [[0, `rgba(${railHex}, 0)`], [0.16, `rgba(${railHex}, 1)`], [1, `rgba(${railHex}, 1)`]]);
     ctx.strokeStyle = railFgGrad;
     ctx.lineWidth = spActive ? 4.2 : 3.6;
     ctx.beginPath();
@@ -722,9 +786,11 @@
           geom.centerX + pBot.halfW, pBot.y,
           16, 16, 0
         );
+        cachedRailPathL = makeLightningPath(cachedRailPointsL);
+        cachedRailPathR = makeLightningPath(cachedRailPointsR);
       }
-      drawElectricPolyline(cachedRailPointsL, 0.85, 0.9, SP_CYAN);
-      drawElectricPolyline(cachedRailPointsR, 0.85, 0.9, SP_CYAN);
+      drawElectricPolyline(cachedRailPointsL, 0.85, 0.9, SP_CYAN, cachedRailPathL);
+      drawElectricPolyline(cachedRailPointsR, 0.85, 0.9, SP_CYAN, cachedRailPathR);
     }
 
     ctx.restore();
@@ -892,10 +958,8 @@
       ctx.fillStyle = 'rgba(0, 0, 0, 0.78)';
       ctx.fill();
 
-      const bezelGrad = ctx.createLinearGradient(cx, geom.yStrike - ry, cx, geom.yStrike + ry);
-      bezelGrad.addColorStop(0, '#cfc8bc');
-      bezelGrad.addColorStop(0.5, '#59524a');
-      bezelGrad.addColorStop(1, '#1c1816');
+      const bezelGrad = cachedVerticalGradient('socket:bezel', geom.yStrike - ry, geom.yStrike + ry,
+        [[0, '#cfc8bc'], [0.5, '#59524a'], [1, '#1c1816']]);
 
       ctx.beginPath();
       ctx.ellipse(cx, geom.yStrike + 1.5, rx * 1.04 * bScale, ry * 1.06 * bScale, 0, 0, Math.PI * 2);
@@ -972,11 +1036,20 @@
     ctx.fillStyle = 'rgba(0, 0, 0, 0.78)';
     ctx.fill();
 
-    // 2. Chrome/Silver Metallic Base Star Rim with subtle electric aura
+    // 2. Chrome/Silver Metallic Base Star Rim with subtle electric aura.
+    // A broad low-alpha outline replaces separate Canvas shadow raster passes
+    // for every visible star, including multi-lane chords.
     ctx.save();
-    ctx.shadowBlur = 14 * scale;
-    ctx.shadowColor = SP_CYAN;
     traceStarPath(ctx, cx, y + 1.5 * scale, sRx, sRy, 0.46);
+    const starAlpha = ctx.globalAlpha;
+    ctx.strokeStyle = SP_CYAN;
+    ctx.lineWidth = Math.max(2.4, 10 * scale);
+    ctx.globalAlpha = starAlpha * 0.16;
+    ctx.stroke();
+    ctx.lineWidth = Math.max(1.8, 5.2 * scale);
+    ctx.globalAlpha = starAlpha * 0.22;
+    ctx.stroke();
+    ctx.globalAlpha = starAlpha;
     ctx.fillStyle = '#252830';
     ctx.fill();
     ctx.lineWidth = Math.max(1.4, 2.6 * scale);
@@ -1011,9 +1084,13 @@
       ctx.stroke();
     } else if (note.isHopo) {
       ctx.save();
-      ctx.shadowBlur = 15 * scale;
-      ctx.shadowColor = '#ffffff';
       traceStarPath(ctx, cx, crownY - 1 * scale, sRx * 0.66, sRy * 0.66, 0.50);
+      const crownAlpha = ctx.globalAlpha;
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = Math.max(1.5, 6 * scale);
+      ctx.globalAlpha = crownAlpha * 0.22;
+      ctx.stroke();
+      ctx.globalAlpha = crownAlpha;
       ctx.fillStyle = '#ffffff';
       ctx.fill();
       ctx.restore();
@@ -1210,40 +1287,50 @@
   }
 
   /**
-   * 3-Pass High-Voltage Plasma Glow Polyline Drawer
+   * Layered additive plasma halo with the same cyan body / white-hot core.
+   * Do not use Canvas shadowBlur on every fork: that can rasterize a large
+   * temporary surface once for every fork, especially at DPR 2 and chords.
    */
-  function drawElectricPolyline(pts, alpha, widthScale, glowCol) {
+  function strokeLightningPath(path) {
+    if (path) ctx.stroke(path);
+    else ctx.stroke();
+  }
+
+  function drawElectricPolyline(pts, alpha, widthScale, glowCol, cachedPath = null) {
     if (!pts || pts.length < 2) return;
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
-    ctx.lineJoin = 'miter';
+    ctx.lineJoin = 'round';
     ctx.lineCap = 'round';
-
-    ctx.beginPath();
-    ctx.moveTo(pts[0].x, pts[0].y);
-    for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
-
-    // Pass 1: Wide cyan plasma halo
-    ctx.strokeStyle = glowCol;
-    ctx.globalAlpha = alpha * 0.34;
-    ctx.lineWidth = 11 * widthScale;
-    ctx.shadowBlur = 18;
-    ctx.shadowColor = glowCol;
-    ctx.stroke();
-
-    // Pass 2: Bright electric blue-cyan body
     ctx.shadowBlur = 0;
+
+    const path = cachedPath || makeLightningPath(pts);
+    if (!path) {
+      ctx.beginPath();
+      ctx.moveTo(pts[0].x, pts[0].y);
+      for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
+    }
+    // Soft plasma falloff from a cheap translucent outline stack.
+    ctx.strokeStyle = glowCol;
+    ctx.globalAlpha = alpha * 0.045;
+    ctx.lineWidth = 11 * widthScale + 22;
+    strokeLightningPath(path);
+    ctx.globalAlpha = alpha * 0.09;
+    ctx.lineWidth = 11 * widthScale + 10;
+    strokeLightningPath(path);
+    ctx.globalAlpha = alpha * 0.28;
+    ctx.lineWidth = 11 * widthScale;
+    strokeLightningPath(path);
+
+    // Retain original narrow bright body and white filament.
     ctx.strokeStyle = '#8ef5ff';
     ctx.globalAlpha = alpha * 0.78;
     ctx.lineWidth = 4.4 * widthScale;
-    ctx.stroke();
-
-    // Pass 3: White-hot filament core
+    strokeLightningPath(path);
     ctx.strokeStyle = '#ffffff';
     ctx.globalAlpha = Math.min(1, alpha * 1.05);
     ctx.lineWidth = 1.7 * widthScale;
-    ctx.stroke();
-
+    strokeLightningPath(path);
     ctx.restore();
   }
 
@@ -1336,11 +1423,14 @@
         const fresh = bolt.rebuild();
         bolt.main = fresh.main;
         bolt.subForks = fresh.subForks;
+        bolt.mainPath = fresh.mainPath;
+        bolt.forkPaths = fresh.forkPaths;
       }
 
-      drawElectricPolyline(bolt.main, bolt.life, bolt.widthScale, bolt.color);
-      for (const fk of bolt.subForks) {
-        drawElectricPolyline(fk, bolt.life * 0.75, bolt.widthScale * 0.52, bolt.color);
+      drawElectricPolyline(bolt.main, bolt.life, bolt.widthScale, bolt.color, bolt.mainPath);
+      for (let f = 0; f < bolt.subForks.length; f++) {
+        drawElectricPolyline(bolt.subForks[f], bolt.life * 0.75, bolt.widthScale * 0.52,
+          bolt.color, bolt.forkPaths[f]);
       }
     }
 

@@ -1826,21 +1826,87 @@ body.sp-active .hud-lyrics .lyr-active {
 }
 
 .hud-center-toast {
+  --toast-accent: var(--brass-bright);
   position: absolute;
-  top: 34%;
+  /* The highway starts at max(96px, 20% viewport height). Keep the entire
+     callout above that horizon, so even the furthest upcoming gems stay visible. */
+  top: max(86px, calc(20% - 8px));
   left: 50%;
-  transform: translate(-50%, -50%) rotate(-2deg);
-  font-family: var(--font-rock);
-  font-size: 38px;
-  letter-spacing: 2px;
-  color: var(--paper-bone);
-  background: rgba(14, 10, 9, 0.9);
-  border: 3px solid var(--brass-bright);
-  box-shadow: 7px 7px 0 #000;
-  padding: 8px 24px;
-  text-shadow: 3px 3px 0 #000;
+  transform: translate(-50%, -100%);
+  width: max-content;
+  max-width: min(52vw, 340px);
+  padding: 2px 9px;
+  font-family: var(--font-poster);
+  font-size: clamp(13px, 1.5vw, 19px);
+  font-weight: 700;
+  letter-spacing: 0.9px;
+  line-height: 1.15;
+  color: var(--toast-accent);
+  /* No opaque slab, border, blur or large painted shadow on the note highway. */
+  background: linear-gradient(90deg, transparent, rgba(10, 8, 7, .23) 25%, rgba(10, 8, 7, .23) 75%, transparent);
+  text-shadow: 0 1px 2px #000, 0 0 4px #000;
   pointer-events: none;
   text-align: center;
+  overflow-wrap: anywhere;
+}
+.hud-center-toast[data-tone="power"] { --toast-accent: #9af4ff; }
+.hud-center-toast[data-tone="ready"] { --toast-accent: var(--paper-bone); }
+.hud-center-toast[data-tone="solo"] { --toast-accent: #f9dca0; }
+
+/* When lyrics/solo or a cramped viewport occupy the centered clear slot,
+   dock to the LEFT edge of the road instead. The label's rightmost pixel
+   remains beyond the biggest projected road half-width at this height.
+   Its width is constrained by actual side space, not the viewport center. */
+.hud-center-toast {
+  --toast-rail-gap: clamp(104px, 11vw, 155px);
+  --toast-rail-anchor: calc(50% + var(--toast-rail-gap));
+  --toast-rail-width: min(280px, max(40px, calc(50vw - var(--toast-rail-gap) - 12px)));
+}
+@media (max-height: 1049px) {
+  #screen-game:has(#hud-solo-box:not(.hidden)) .hud-center-toast {
+    top: clamp(108px, 26%, 190px);
+    left: auto;
+    right: var(--toast-rail-anchor);
+    transform: translateY(-50%);
+    max-width: var(--toast-rail-width);
+    font-size: clamp(12px, 1.3vw, 17px);
+    text-align: right;
+    background: none;
+  }
+}
+@media (max-height: 620px), (max-width: 860px) {
+  .hud-center-toast {
+    top: clamp(108px, 26%, 190px);
+    left: auto;
+    right: var(--toast-rail-anchor);
+    transform: translateY(-50%);
+    max-width: var(--toast-rail-width);
+    font-size: clamp(12px, 1.3vw, 17px);
+    text-align: right;
+    background: none;
+  }
+}
+/* Short landscape windows put rock meters into the same row. Keep the
+   side label in the gap between the meters and the highway, not on them. */
+@media (max-height: 499px) and (min-width: 681px) {
+  #screen-game .hud-center-toast,
+  #screen-game:has(#hud-solo-box:not(.hidden)) .hud-center-toast {
+    max-width: min(230px, max(44px, calc(50vw - var(--toast-rail-gap) - max(166px, 50vw - 310px))));
+  }
+}
+/* On very small landscape screens no side space exists between the original
+   HUD meters and the road. Prefer the clear horizon slot over covering notes. */
+@media (max-height: 499px) and (max-width: 680px) {
+  #screen-game .hud-center-toast,
+  #screen-game:has(#hud-solo-box:not(.hidden)) .hud-center-toast {
+    top: max(86px, calc(20% - 8px));
+    left: 50%;
+    right: auto;
+    transform: translate(-50%, -100%);
+    max-width: min(50vw, 220px);
+    font-size: 12px;
+    text-align: center;
+  }
 }
 
 /* Overlays */
