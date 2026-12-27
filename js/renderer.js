@@ -569,7 +569,7 @@
     const geom = getHighwayGeometry();
 
     // Optional lightning flash glow across the stage backdrop
-    if (screenFlashAlpha > 0.005 && cachedFlashGradient) {
+    if (!stage3dActive && screenFlashAlpha > 0.005 && cachedFlashGradient) {
       ctx.save();
       ctx.fillStyle = cachedFlashGradient;
       ctx.globalAlpha = screenFlashAlpha;
@@ -683,6 +683,27 @@
     ctx.fillStyle = sideVignette;
     ctx.fillRect(geom.centerX - pBot.halfW, pTop.y + (pBot.y - pTop.y) * 0.12, pBot.halfW * 2, (pBot.y - pTop.y) * 0.88);
 
+    // Long grain follows the neck perspective. Group paths by finish so
+    // motion and hardware effects can reuse the same gradients each frame.
+    if (!spActive && neckTheme === 'rosewood') {
+      ctx.lineWidth = 1;
+      for (let layer = 0; layer < 2; layer++) {
+        ctx.strokeStyle = cachedVerticalGradient('grain:' + layer, pTop.y, pBot.y, [
+          [0, 'transparent'], [0.18, layer ? 'rgba(0,0,0,.10)' : 'rgba(245,151,87,.045)'],
+          [1, layer ? 'rgba(0,0,0,.26)' : 'rgba(245,151,87,.105)']
+        ]);
+        ctx.beginPath();
+        for (let i = 0; i < 44; i++) {
+          const x = (i * 37 % 89) / 45 - .96 + layer * .008;
+          const bend = ((i * 13 % 11) - 5) * .003;
+          ctx.moveTo(geom.centerX + x * pTop.halfW, pTop.y);
+          ctx.quadraticCurveTo(geom.centerX + (x + bend) * (pTop.halfW + pBot.halfW) / 2,
+            (pTop.y + pBot.y) / 2, geom.centerX + x * pBot.halfW, pBot.y);
+        }
+        ctx.stroke();
+      }
+    }
+
     // Rosewood fret spaces & mother-of-pearl inlays
     const bandStep = 0.16;
     const rawIdxBase = Math.floor((scrollOffset || songTime) / (visibleSec * bandStep));
@@ -695,7 +716,7 @@
       const p2 = projectDepth(u - bandStep * 0.5, geom);
       ctx.fillStyle = spActive
         ? `rgba(56, 232, 255, ${0.035 * hFade})`
-        : `rgba(210, 150, 85, ${0.022 * hFade})`;
+        : `rgba(210, 150, 85, ${0.036 * hFade})`;
       ctx.fillRect(geom.centerX - p2.halfW, p1.y, p2.halfW * 2, p2.y - p1.y);
 
       const fretNum = Math.abs(rawIdxBase - stepCounter);
@@ -704,21 +725,26 @@
       ctx.fillStyle = spActive
         ? `rgba(170, 245, 255, ${0.18 * hFade})`
         : `rgba(232, 218, 190, ${0.14 * hFade})`;
-      if (fretNum % 4 === 0) {
+      // Pearl diamonds, deliberately quieter than a playable gem.
+      if (fretNum % 4 === 0 || fretNum % 2 === 1) {
+        const double = fretNum % 4 === 0;
+        const w = midScale * 15, h = midScale * 6;
         ctx.beginPath();
-        ctx.ellipse(geom.centerX - p1.halfW * 0.39, midY, 10 * midScale, 4.2 * midScale, 0, 0, Math.PI * 2);
-        ctx.ellipse(geom.centerX + p1.halfW * 0.39, midY, 10 * midScale, 4.2 * midScale, 0, 0, Math.PI * 2);
-        ctx.fill();
-      } else if (fretNum % 2 === 1) {
-        ctx.beginPath();
-        ctx.ellipse(geom.centerX, midY, 11 * midScale, 4.6 * midScale, 0, 0, Math.PI * 2);
+        for (let side = double ? -1 : 0; side <= 1; side += 2) {
+          const x = geom.centerX + side * (p1.halfW + p2.halfW) * .195;
+          ctx.moveTo(x - w, midY);
+          ctx.lineTo(x, midY - h);
+          ctx.lineTo(x + w, midY);
+          ctx.lineTo(x, midY + h);
+          ctx.closePath();
+        }
         ctx.fill();
       }
       stepCounter++;
     }
 
     const divGrad = cachedVerticalGradient('divider', pTop.y, pBot.y,
-      [[0, 'rgba(255, 235, 200, 0)'], [0.16, 'rgba(255, 235, 200, 0.07)'], [1, 'rgba(255, 235, 200, 0.07)']]);
+      [[0, 'rgba(255, 235, 200, 0)'], [0.16, 'rgba(255, 235, 200, 0.115)'], [1, 'rgba(255, 235, 200, 0.115)']]);
     for (let div = 1; div <= 4; div++) {
       const norm = -0.975 + div * 0.39;
       ctx.beginPath();
@@ -730,7 +756,7 @@
     }
 
     const strCol = spActive ? '130, 240, 255' : '215, 200, 180';
-    const strAlpha = spActive ? 0.20 : 0.13;
+    const strAlpha = spActive ? 0.24 : 0.18;
     const strGrad = cachedVerticalGradient(spActive ? 'string:power' : 'string:normal', pTop.y, pBot.y,
       [[0, `rgba(${strCol}, 0)`], [0.16, `rgba(${strCol}, ${strAlpha})`], [1, `rgba(${strCol}, ${strAlpha})`]]);
     for (let lane = 0; lane < 5; lane++) {

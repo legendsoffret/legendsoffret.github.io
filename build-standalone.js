@@ -18,8 +18,8 @@ const scripts = [
   'js/sng-loader.js',
   'js/controls.js',
   'js/vendor/three.min.js',
-  'js/stage-band.js',
-  'js/stage3d.js',
+  'js/fret/stage-band.js',
+  'js/fret/stage3d.js',
   'js/renderer.js',
   'js/gameplay.js',
   'js/app.js'
@@ -27,7 +27,7 @@ const scripts = [
 
 for (const rel of scripts) {
   let code = fs.readFileSync(path.join(root, rel), 'utf8');
-  if (rel === 'js/stage-band.js') {
+  if (rel === 'js/fret/stage-band.js') {
     for (const file of ['assets/stage-faces.jpg','assets/stage-guest.jpg']) {
       code = code.replace(file, 'data:image/jpeg;base64,' + fs.readFileSync(path.join(root,file)).toString('base64'));
     }
