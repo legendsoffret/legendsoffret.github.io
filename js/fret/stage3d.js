@@ -1110,7 +1110,10 @@
     }
     // Solve the arms in this frame's seated pose, including immediately
     // after a cast swap or a seek.
-    StageBand.pose(drummer,t,drumBeat,dt,.7,0,anim.kickPulse);
+    const rate=hits.length?countNotesInWindow(hits,t-.48,t+.08,'t')/.56:energy.kick*3+energy.mid*2+energy.high*2;
+    const drumTarget=performanceIntensity(rate,anim.currentBpm||anim.bpmEst,Math.max(energy.kick,energy.mid,energy.high),rate>.3);
+    drummer.energy=drumTarget+(Number.isFinite(drummer.energy)?drummer.energy-drumTarget:0)*Math.exp(-dt*5);
+    StageBand.pose(drummer,t,drumBeat,dt,drummer.energy,0,anim.kickPulse);
     for(let i=0;i<2;i++) {
       const stick=sticks[i], prev=stick.last;
       let next=null;
@@ -1574,6 +1577,15 @@
     return cnt;
   }
 
+  // Rate is notes/hits per second. Tempo is the chart's current beat span,
+  // not its average BPM. The audio envelope is an additional cue only.
+  function performanceIntensity(rate,bpm,signal,playing,solo=false) {
+    const unit=v=>Math.max(0,Math.min(1,Number.isFinite(v)?v:0));
+    if(!playing&&!solo)return 0;
+    const density=unit((rate-.65)/7.0),tempo=unit((bpm-80)/130);
+    return Math.max(solo?.86:0,unit(.24+.46*density+.16*tempo+.14*unit(signal)));
+  }
+
   // Map chart syllables to five approximate mouth shapes. No phonetic
   // data is required. With only a microphone, its envelope drives the jaw.
   const vowels={a:[.97,.05],e:[.62,0],i:[.38,0],o:[.82,.77],u:[.48,1]};
@@ -1805,7 +1817,7 @@
 
 
     // Beat clock (from real beatLines if present, else BPM estimate)
-    let isDownbeat = false;
+    let isDownbeat = false;anim.currentBpm=anim.bpmEst;
     const bl = songData.beatLines;
     if (bl.length >= 2) {
       while (lastBeatIndex + 1 < bl.length && bl[lastBeatIndex + 1].time <= songTime) {
@@ -1815,6 +1827,7 @@
       const curBeat = bl[Math.max(0, lastBeatIndex)];
       const nxtBeat = bl[Math.min(bl.length - 1, lastBeatIndex + 1)];
       const span = Math.max(0.2, nxtBeat.time - curBeat.time);
+      if(nxtBeat.time>curBeat.time)anim.currentBpm=Math.max(40,Math.min(280,60/span));
       anim.beatPhase = Math.max(0, Math.min(1, (songTime - curBeat.time) / span));
     } else {
       const beatSec = 60 / anim.bpmEst;
@@ -1846,14 +1859,17 @@
       if(held) for(let j=0;j<5;j++) if(heldFrets[j]) lane=j;
       const fret=lane>=0 && lane<=4?lane/4:0;
       r.slide=ease(r.slide??fret,fret,21);
-      r.energy=ease(r.energy||0,playing||soloActive&&!isBass?1:0,7);
-      const pulse=notes.length?Math.exp(-Math.max(0,age)*17):playing?1-(beat*2-Math.floor(beat*2)):.5;
+      const rate=notes.length?countNotesInWindow(notes,songTime-.54,songTime+.08)/.62:signal*6;
+      const intensity=performanceIntensity(rate,anim.currentBpm,signal,playing,soloActive&&!isBass);
+      r.energy=ease(r.energy||0,intensity,7);
+      const pulse=notes.length?Math.exp(-Math.max(0,age)*(13+Math.min(1,rate/8)*13)):playing?1-(beat*2-Math.floor(beat*2)):.5;
       const direction=(notes.length?i:Math.floor(beat*2))%2?1:-1;
       const tilt=anim.guitarTilt*(isBass ? 0.51:1);
       r.solo=ease(r.solo||0,soloActive&&!isBass?1:0,5);
       const sustain=note && note.durationSec>.45 && age>.1 && age<note.durationSec;
       r.ring=ease(r.ring||0,sustain?1:0,6);
       const accent=notes.length ? pulse*(note?.isChord?1:.52) : pulse*r.energy;
+      r.ivyPose=!isBass&&ivySelected()&&!ivyError&&window.StageIvy?.getStatus().source===prefs.ivyOutfit;
       StageBand.pose(r,songTime,beat,safeDt,r.energy,tilt,0,r.solo,accent,r.ring);
       StageBand.playStrings(r,r.slide,pulse,direction,tilt,beat);
       if(!isBass && window.StageIvy){if(ivySelected()&&!ivyError&&window.StageIvy.getStatus().source===prefs.ivyOutfit){r.stagePoseBeat=beat;r.stagePoseTime=songTime;try{window.StageIvy.update(r,safeDt)}catch(e){ivyError=e.message;window.StageIvy.detach();console.warn('Ivy pose:',e.message);}}else window.StageIvy.detach();}
@@ -1991,7 +2007,7 @@
     getCameraOverride,
     setGuestMode,
     getGuestRole: () => guestRole,
-    getBandName: bandName,
+    performanceIntensity, getBandName: bandName,
     setCustomBand,
     getCustomBand: () => ({name:prefs.customName,cast:{...prefs.cast},active:prefs.band==='custom',ivyOutfit:prefs.ivyOutfit}),
     loadIvy:syncIvy, getIvyError:()=>ivyError

@@ -37,13 +37,19 @@
         ivyPreview=result.scene;
         const bounds=new T.Box3().setFromObject(ivyPreview), size=bounds.getSize(new T.Vector3()), center=bounds.getCenter(new T.Vector3());
         if(!Number.isFinite(size.y)||size.y<=.01)throw Error('Invalid character bounds');
-        const scale=1.83/size.y;ivyPreview.scale.setScalar(scale);ivyPreview.position.set(-center.x*scale,-bounds.min.y*scale,-center.z*scale);
-        ivyPreview.traverse(o=>{if(o.isSkinnedMesh)o.frustumCulled=false;});scene.add(ivyPreview);
+        const scale=1.83/size.y;ivyPreview.scale.setScalar(scale);ivyPreview.position.set(-center.x*scale,0,-center.z*scale);
+        ivyPreview.updateMatrixWorld(true);
+        // Use the actual opaque footwear sole rather than hidden body
+        // masks or hair bounds; the platform top is exactly y=0.
+        const sole=new T.Box3();
+        ivyPreview.traverse(o=>{if(o.isMesh&&/boot|shoe|heel|footwear/i.test(o.name)){o.geometry.computeBoundingBox();sole.union(o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld));}});
+        ivyPreview.position.y=sole.isEmpty()?-bounds.min.y*scale:-sole.min.y;
+        ivyPreview.traverse(o=>{if(o.isSkinnedMesh){o.frustumCulled=false;o.castShadow=true;}});scene.add(ivyPreview);
         byId('band-room-status').textContent='Ivy ready. Rotate or choose another outfit.';
       }catch(error){if(id===previewId){disposeRig();byId('band-room-status').textContent='Ivy preview failed: '+error.message;}}
       return;
     }
-    rig=StageBand.create(role,ruler,style,false);scene.add(rig.root);
+    rig=StageBand.create(role,ruler,style,false);rig.mesh.castShadow=true;scene.add(rig.root);
   }
   ivyOutfit.addEventListener('change',()=>show('lead'));
   function tick(now){if(!renderer)return;frame=requestAnimationFrame(tick);
@@ -57,11 +63,11 @@
     saved=Stage3D.getCustomBand();byId('band-room-name').value=saved.name;ivyOutfit.value=saved.ivyOutfit||'retro';
     for(const r in selects)selects[r].value=saved.cast[r]==='ivy'&&!ivyAvailable?'rock':saved.cast[r]||'rock';
     try{
-      renderer=new T.WebGLRenderer({antialias:true,alpha:false});renderer.outputEncoding=T.sRGBEncoding;renderer.setPixelRatio(Math.min(1.7,devicePixelRatio||1));host.replaceChildren(renderer.domElement);
+      renderer=new T.WebGLRenderer({antialias:true,alpha:false});renderer.outputEncoding=T.sRGBEncoding;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=.92;renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;renderer.setPixelRatio(Math.min(1.7,devicePixelRatio||1));host.replaceChildren(renderer.domElement);
       scene=new T.Scene();scene.background=new T.Color('#24212a');camera=new T.PerspectiveCamera(42,1,.05,30);
-      scene.add(new T.HemisphereLight(0xfff0de,0x6a677f,1.45));const key=new T.DirectionalLight(0xffe6d0,1.65);key.position.set(2,4,4);scene.add(key);
-      const rim=new T.DirectionalLight(0x9fbaff,1.05);rim.position.set(-2,3,-4);scene.add(rim);
-      const platform=new T.Mesh(new T.CylinderGeometry(.68,.74,.08,64),new T.MeshStandardMaterial({color:0x38323b,roughness:.8}));platform.position.y=-.05;scene.add(platform);
+      scene.add(new T.HemisphereLight(0xfff0de,0x6a677f,1.05));const key=new T.DirectionalLight(0xffe6d0,1.5);key.position.set(2,4,4);key.castShadow=true;key.shadow.mapSize.set(1024,1024);key.shadow.camera.left=key.shadow.camera.bottom=-2;key.shadow.camera.right=key.shadow.camera.top=2;key.shadow.normalBias=.018;key.shadow.bias=-.0002;scene.add(key);
+      const rim=new T.DirectionalLight(0x9fbaff,.72);rim.position.set(-2,3,-4);scene.add(rim);
+      const platform=new T.Mesh(new T.CylinderGeometry(.68,.74,.08,64),new T.MeshStandardMaterial({color:0x38323b,roughness:.8}));platform.position.y=-.04;platform.receiveShadow=true;scene.add(platform);
       ruler=new T.DataTexture(new Uint8Array([75,155,220,255]),4,1,T.LuminanceFormat);ruler.minFilter=ruler.magFilter=T.NearestFilter;ruler.needsUpdate=true;
       reset();show(selected);observer=new ResizeObserver(resize);observer.observe(host);resize();prev=performance.now();frame=requestAnimationFrame(tick);host.focus();
     }catch(error){byId('band-room-status').textContent='3D preview unavailable: '+error.message+' — lineup selection still works.';if(renderer)renderer.dispose();renderer=null;}

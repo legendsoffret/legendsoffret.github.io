@@ -24,7 +24,11 @@ for(const [role,style] of [['lead','rock'],['bass','punk']]){
  const feet=rig.legs.map(l=>l.end.getWorldPosition(new THREE.Vector3()));
  assert(Math.abs(feet[0].x-feet[1].x)<.55,'inspection stance is not a wide stage lunge');
 }page.StageBand.create=(...args)=>(latest[args[0]]=create(...args));
-const stage=page.Stage3D; 
+const stage=page.Stage3D;
+const calm=stage.performanceIntensity(1,85,.2,true),fast=stage.performanceIntensity(9,190,.7,true);
+assert(calm<.4&&fast>.8&&fast>calm);
+assert.equal(stage.performanceIntensity(0,120,0,false),0);
+assert(stage.performanceIntensity(1,85,.2,true,true)>=.86); 
 assert(stage.setCustomBand('Mixed lineup',{lead:'rock',bass:'punk',voice:'goth',kit:'metal'}));
 stage.setEnabled(true);stage.setStageVisible(true);stage.setSongData({genre:'Rock'});
 stage.renderFrame({songTime:.15,dt:.016});

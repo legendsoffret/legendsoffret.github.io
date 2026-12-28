@@ -1860,7 +1860,9 @@
 
   function guitarPose(r,t,beat,dt,activity,tilt,solo,accent,ring) {
     const metal=r.style==='metal', punk=r.style==='punk';
-    const [width,stagger,side,level,lean,yaw,slope,angle,strap,step]=stances[r.style][r.role];
+    const [width,stagger,side,level,lean,yaw,slope,angle,strap,step]=r.ivyPose
+      ? [.185,.082,1,.917,.085,-.125,-.045,-1.02,.13,.048]
+      : stances[r.style][r.role];
     const downbeat=beat*PI*2;
     const slow=beat*PI*.5+r.id*1.24;
     const weight=Math.sin(slow), sweep=Math.cos(slow*.5);
@@ -1876,10 +1878,10 @@
     const bend=metal ? .059:.035;
     const low=bend*dip+.044*lunge+.026*accent;
     const show=tilt+.55*solo+.48*ring;
-    const x=r.id===14?side*.034+weight*.06*drive:side*.059+weight*.081*drive;
-    const height=r.id===14?level-.76*low+.005*show+.007*Math.sin(t*2.7):level-low+.010*show+.011*Math.sin(t*2.7);
+    const x=r.ivyPose?side*.022+weight*.031*drive:r.id===14?side*.034+weight*.06*drive:side*.059+weight*.081*drive;
+    const height=r.ivyPose?level-.40*low+.005*show+.006*Math.sin(t*2.7):r.id===14?level-.76*low+.005*show+.007*Math.sin(t*2.7):level-low+.010*show+.011*Math.sin(t*2.7);
     r.hips.position.set(x,height,-.032*drive+.043*plant);
-    r.hips.rotation.set(.015,yaw*.67+.086*weight,side*.054+.067*weight);
+    r.hips.rotation.set(.015,yaw*.67+.086*weight,r.ivyPose?side*.025+.035*weight:side*.054+.067*weight);
     r.hips.updateMatrix();
     if(r.id===14)for(const {s} of r.legs){
       const stepNow=s===side?plant*step:0;
@@ -1888,9 +1890,9 @@
     for(const leg of r.legs) {
       const s=leg.s, move=s===side?plant:0;
       const z=stagger*s+.02+move*step;
-      target.set(s*(width+move*step*.33),.11+(s===side ? .102*lift:0),z);
-      turn.setFromEuler(euler.set(0,s*(s===side ? .42:.19)+yaw*.55,0));
-      solve(leg,target,s*(r.id===14?(s<0?.44:.26):(s<0 ? 1.08 : .53)),.04,1,turn);
+      target.set(s*(width+move*step*.33),.11+(s===side ? (r.ivyPose?.046:.102)*lift:0),z);
+      turn.setFromEuler(euler.set(0,s*(r.ivyPose?.12:s===side ? .42:.19)+yaw*.55,0));
+      solve(leg,target,s*(r.ivyPose?.20:r.id===14?(s<0?.44:.26):(s<0 ? 1.08 : .53)),.04,1,turn);
     }
     const bow=lean*.86+dip*(metal ? .19:.073)+.091*lunge-.19*show;
     const twist=yaw*.48+sweep*.14*drive-.15*solo;

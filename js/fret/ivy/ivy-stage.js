@@ -13,12 +13,38 @@ function parseGLB(bytes){
  return new Promise((resolve,reject)=>{
   const loader=new T.GLTFLoader();
   try{loader.parse(bytes,'',g=>{
-   try{window.StageForgeImport.validateScene(g.scene);resolve({scene:g.scene,details});}
+   try{window.StageForgeImport.validateScene(g.scene);softenIvyJaw(g.scene);resolve({scene:g.scene,details});}
    catch(e){disposeModel(g.scene);reject(e);}
   },reject);}catch(e){reject(e);}
  });
 }
-function disposeModel(scene){
+/* A deliberately local correction to the bilateral submalar/jaw contour
+   of the three known Ivy stage exports. No eye, mouth, nose or hair edits. */
+function softenIvyJaw(scene){
+ const body=scene.getObjectByName('base001');
+ if(!body?.isSkinnedMesh||body.geometry.attributes.position.count!==9995)return;
+ const g=body.geometry,p=g.attributes.position,n=g.attributes.normal;
+ const old=n?.array.slice(),weights=new Float32Array(p.count);
+ const smooth=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t)};
+ for(let i=0;i<p.count;i++){
+   const x=p.getX(i),y=p.getY(i),z=p.getZ(i),ax=Math.abs(x);
+   const taper=smooth(1.532,1.548,y)*(1-smooth(1.577,1.598,y));
+   const lateral=smooth(.030,.046,ax)*(1-smooth(.071,.083,ax));
+   const cheek=smooth(.035,.058,z)*(1-smooth(.098,.115,z));
+   const w=taper*lateral*cheek;
+   if(w<.001)continue;
+   p.setX(i,x+Math.sign(x)*.0052*w);
+   p.setZ(i,z+.0015*w);
+   weights[i]=w;
+ }
+ p.needsUpdate=true;
+ if(old){g.computeVertexNormals();for(let i=0;i<p.count;i++){
+   const w=Math.min(1,weights[i]*2.2);const v=new T.Vector3(old[i*3],old[i*3+1],old[i*3+2]);
+   if(w)v.lerp(new T.Vector3(n.getX(i),n.getY(i),n.getZ(i)),w).normalize();
+   n.setXYZ(i,v.x,v.y,v.z);
+ }n.needsUpdate=true;}
+ g.computeBoundingBox();g.computeBoundingSphere();
+}function disposeModel(scene){
  if(!scene)return;
  scene.parent?.remove(scene);
  const gs=new Set(),ms=new Set(),ts=new Set(),ss=new Set(),imgs=new Set();

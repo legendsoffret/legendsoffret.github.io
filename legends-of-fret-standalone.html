@@ -11046,7 +11046,9 @@ ${easyLines.join('\n')}
 
   function guitarPose(r,t,beat,dt,activity,tilt,solo,accent,ring) {
     const metal=r.style==='metal', punk=r.style==='punk';
-    const [width,stagger,side,level,lean,yaw,slope,angle,strap,step]=stances[r.style][r.role];
+    const [width,stagger,side,level,lean,yaw,slope,angle,strap,step]=r.ivyPose
+      ? [.185,.082,1,.917,.085,-.125,-.045,-1.02,.13,.048]
+      : stances[r.style][r.role];
     const downbeat=beat*PI*2;
     const slow=beat*PI*.5+r.id*1.24;
     const weight=Math.sin(slow), sweep=Math.cos(slow*.5);
@@ -11062,10 +11064,10 @@ ${easyLines.join('\n')}
     const bend=metal ? .059:.035;
     const low=bend*dip+.044*lunge+.026*accent;
     const show=tilt+.55*solo+.48*ring;
-    const x=r.id===14?side*.034+weight*.06*drive:side*.059+weight*.081*drive;
-    const height=r.id===14?level-.76*low+.005*show+.007*Math.sin(t*2.7):level-low+.010*show+.011*Math.sin(t*2.7);
+    const x=r.ivyPose?side*.022+weight*.031*drive:r.id===14?side*.034+weight*.06*drive:side*.059+weight*.081*drive;
+    const height=r.ivyPose?level-.40*low+.005*show+.006*Math.sin(t*2.7):r.id===14?level-.76*low+.005*show+.007*Math.sin(t*2.7):level-low+.010*show+.011*Math.sin(t*2.7);
     r.hips.position.set(x,height,-.032*drive+.043*plant);
-    r.hips.rotation.set(.015,yaw*.67+.086*weight,side*.054+.067*weight);
+    r.hips.rotation.set(.015,yaw*.67+.086*weight,r.ivyPose?side*.025+.035*weight:side*.054+.067*weight);
     r.hips.updateMatrix();
     if(r.id===14)for(const {s} of r.legs){
       const stepNow=s===side?plant*step:0;
@@ -11074,9 +11076,9 @@ ${easyLines.join('\n')}
     for(const leg of r.legs) {
       const s=leg.s, move=s===side?plant:0;
       const z=stagger*s+.02+move*step;
-      target.set(s*(width+move*step*.33),.11+(s===side ? .102*lift:0),z);
-      turn.setFromEuler(euler.set(0,s*(s===side ? .42:.19)+yaw*.55,0));
-      solve(leg,target,s*(r.id===14?(s<0?.44:.26):(s<0 ? 1.08 : .53)),.04,1,turn);
+      target.set(s*(width+move*step*.33),.11+(s===side ? (r.ivyPose?.046:.102)*lift:0),z);
+      turn.setFromEuler(euler.set(0,s*(r.ivyPose?.12:s===side ? .42:.19)+yaw*.55,0));
+      solve(leg,target,s*(r.ivyPose?.20:r.id===14?(s<0?.44:.26):(s<0 ? 1.08 : .53)),.04,1,turn);
     }
     const bow=lean*.86+dip*(metal ? .19:.073)+.091*lunge-.19*show;
     const twist=yaw*.48+sweep*.14*drive-.15*solo;
@@ -15605,12 +15607,38 @@ function parseGLB(bytes){
  return new Promise((resolve,reject)=>{
   const loader=new T.GLTFLoader();
   try{loader.parse(bytes,'',g=>{
-   try{window.StageForgeImport.validateScene(g.scene);resolve({scene:g.scene,details});}
+   try{window.StageForgeImport.validateScene(g.scene);softenIvyJaw(g.scene);resolve({scene:g.scene,details});}
    catch(e){disposeModel(g.scene);reject(e);}
   },reject);}catch(e){reject(e);}
  });
 }
-function disposeModel(scene){
+/* A deliberately local correction to the bilateral submalar/jaw contour
+   of the three known Ivy stage exports. No eye, mouth, nose or hair edits. */
+function softenIvyJaw(scene){
+ const body=scene.getObjectByName('base001');
+ if(!body?.isSkinnedMesh||body.geometry.attributes.position.count!==9995)return;
+ const g=body.geometry,p=g.attributes.position,n=g.attributes.normal;
+ const old=n?.array.slice(),weights=new Float32Array(p.count);
+ const smooth=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t)};
+ for(let i=0;i<p.count;i++){
+   const x=p.getX(i),y=p.getY(i),z=p.getZ(i),ax=Math.abs(x);
+   const taper=smooth(1.532,1.548,y)*(1-smooth(1.577,1.598,y));
+   const lateral=smooth(.030,.046,ax)*(1-smooth(.071,.083,ax));
+   const cheek=smooth(.035,.058,z)*(1-smooth(.098,.115,z));
+   const w=taper*lateral*cheek;
+   if(w<.001)continue;
+   p.setX(i,x+Math.sign(x)*.0052*w);
+   p.setZ(i,z+.0015*w);
+   weights[i]=w;
+ }
+ p.needsUpdate=true;
+ if(old){g.computeVertexNormals();for(let i=0;i<p.count;i++){
+   const w=Math.min(1,weights[i]*2.2);const v=new T.Vector3(old[i*3],old[i*3+1],old[i*3+2]);
+   if(w)v.lerp(new T.Vector3(n.getX(i),n.getY(i),n.getZ(i)),w).normalize();
+   n.setXYZ(i,v.x,v.y,v.z);
+ }n.needsUpdate=true;}
+ g.computeBoundingBox();g.computeBoundingSphere();
+}function disposeModel(scene){
  if(!scene)return;
  scene.parent?.remove(scene);
  const gs=new Set(),ms=new Set(),ts=new Set(),ss=new Set(),imgs=new Set();
@@ -17301,7 +17329,10 @@ window.StageIvy={loadBundled,update,detach,preview:async key=>parseGLB(await bun
     }
     // Solve the arms in this frame's seated pose, including immediately
     // after a cast swap or a seek.
-    StageBand.pose(drummer,t,drumBeat,dt,.7,0,anim.kickPulse);
+    const rate=hits.length?countNotesInWindow(hits,t-.48,t+.08,'t')/.56:energy.kick*3+energy.mid*2+energy.high*2;
+    const drumTarget=performanceIntensity(rate,anim.currentBpm||anim.bpmEst,Math.max(energy.kick,energy.mid,energy.high),rate>.3);
+    drummer.energy=drumTarget+(Number.isFinite(drummer.energy)?drummer.energy-drumTarget:0)*Math.exp(-dt*5);
+    StageBand.pose(drummer,t,drumBeat,dt,drummer.energy,0,anim.kickPulse);
     for(let i=0;i<2;i++) {
       const stick=sticks[i], prev=stick.last;
       let next=null;
@@ -17765,6 +17796,15 @@ window.StageIvy={loadBundled,update,detach,preview:async key=>parseGLB(await bun
     return cnt;
   }
 
+  // Rate is notes/hits per second. Tempo is the chart's current beat span,
+  // not its average BPM. The audio envelope is an additional cue only.
+  function performanceIntensity(rate,bpm,signal,playing,solo=false) {
+    const unit=v=>Math.max(0,Math.min(1,Number.isFinite(v)?v:0));
+    if(!playing&&!solo)return 0;
+    const density=unit((rate-.65)/7.0),tempo=unit((bpm-80)/130);
+    return Math.max(solo?.86:0,unit(.24+.46*density+.16*tempo+.14*unit(signal)));
+  }
+
   // Map chart syllables to five approximate mouth shapes. No phonetic
   // data is required. With only a microphone, its envelope drives the jaw.
   const vowels={a:[.97,.05],e:[.62,0],i:[.38,0],o:[.82,.77],u:[.48,1]};
@@ -17996,7 +18036,7 @@ window.StageIvy={loadBundled,update,detach,preview:async key=>parseGLB(await bun
 
 
     // Beat clock (from real beatLines if present, else BPM estimate)
-    let isDownbeat = false;
+    let isDownbeat = false;anim.currentBpm=anim.bpmEst;
     const bl = songData.beatLines;
     if (bl.length >= 2) {
       while (lastBeatIndex + 1 < bl.length && bl[lastBeatIndex + 1].time <= songTime) {
@@ -18006,6 +18046,7 @@ window.StageIvy={loadBundled,update,detach,preview:async key=>parseGLB(await bun
       const curBeat = bl[Math.max(0, lastBeatIndex)];
       const nxtBeat = bl[Math.min(bl.length - 1, lastBeatIndex + 1)];
       const span = Math.max(0.2, nxtBeat.time - curBeat.time);
+      if(nxtBeat.time>curBeat.time)anim.currentBpm=Math.max(40,Math.min(280,60/span));
       anim.beatPhase = Math.max(0, Math.min(1, (songTime - curBeat.time) / span));
     } else {
       const beatSec = 60 / anim.bpmEst;
@@ -18037,14 +18078,17 @@ window.StageIvy={loadBundled,update,detach,preview:async key=>parseGLB(await bun
       if(held) for(let j=0;j<5;j++) if(heldFrets[j]) lane=j;
       const fret=lane>=0 && lane<=4?lane/4:0;
       r.slide=ease(r.slide??fret,fret,21);
-      r.energy=ease(r.energy||0,playing||soloActive&&!isBass?1:0,7);
-      const pulse=notes.length?Math.exp(-Math.max(0,age)*17):playing?1-(beat*2-Math.floor(beat*2)):.5;
+      const rate=notes.length?countNotesInWindow(notes,songTime-.54,songTime+.08)/.62:signal*6;
+      const intensity=performanceIntensity(rate,anim.currentBpm,signal,playing,soloActive&&!isBass);
+      r.energy=ease(r.energy||0,intensity,7);
+      const pulse=notes.length?Math.exp(-Math.max(0,age)*(13+Math.min(1,rate/8)*13)):playing?1-(beat*2-Math.floor(beat*2)):.5;
       const direction=(notes.length?i:Math.floor(beat*2))%2?1:-1;
       const tilt=anim.guitarTilt*(isBass ? 0.51:1);
       r.solo=ease(r.solo||0,soloActive&&!isBass?1:0,5);
       const sustain=note && note.durationSec>.45 && age>.1 && age<note.durationSec;
       r.ring=ease(r.ring||0,sustain?1:0,6);
       const accent=notes.length ? pulse*(note?.isChord?1:.52) : pulse*r.energy;
+      r.ivyPose=!isBass&&ivySelected()&&!ivyError&&window.StageIvy?.getStatus().source===prefs.ivyOutfit;
       StageBand.pose(r,songTime,beat,safeDt,r.energy,tilt,0,r.solo,accent,r.ring);
       StageBand.playStrings(r,r.slide,pulse,direction,tilt,beat);
       if(!isBass && window.StageIvy){if(ivySelected()&&!ivyError&&window.StageIvy.getStatus().source===prefs.ivyOutfit){r.stagePoseBeat=beat;r.stagePoseTime=songTime;try{window.StageIvy.update(r,safeDt)}catch(e){ivyError=e.message;window.StageIvy.detach();console.warn('Ivy pose:',e.message);}}else window.StageIvy.detach();}
@@ -18182,7 +18226,7 @@ window.StageIvy={loadBundled,update,detach,preview:async key=>parseGLB(await bun
     getCameraOverride,
     setGuestMode,
     getGuestRole: () => guestRole,
-    getBandName: bandName,
+    performanceIntensity, getBandName: bandName,
     setCustomBand,
     getCustomBand: () => ({name:prefs.customName,cast:{...prefs.cast},active:prefs.band==='custom',ivyOutfit:prefs.ivyOutfit}),
     loadIvy:syncIvy, getIvyError:()=>ivyError
@@ -18230,13 +18274,19 @@ window.StageIvy={loadBundled,update,detach,preview:async key=>parseGLB(await bun
         ivyPreview=result.scene;
         const bounds=new T.Box3().setFromObject(ivyPreview), size=bounds.getSize(new T.Vector3()), center=bounds.getCenter(new T.Vector3());
         if(!Number.isFinite(size.y)||size.y<=.01)throw Error('Invalid character bounds');
-        const scale=1.83/size.y;ivyPreview.scale.setScalar(scale);ivyPreview.position.set(-center.x*scale,-bounds.min.y*scale,-center.z*scale);
-        ivyPreview.traverse(o=>{if(o.isSkinnedMesh)o.frustumCulled=false;});scene.add(ivyPreview);
+        const scale=1.83/size.y;ivyPreview.scale.setScalar(scale);ivyPreview.position.set(-center.x*scale,0,-center.z*scale);
+        ivyPreview.updateMatrixWorld(true);
+        // Use the actual opaque footwear sole rather than hidden body
+        // masks or hair bounds; the platform top is exactly y=0.
+        const sole=new T.Box3();
+        ivyPreview.traverse(o=>{if(o.isMesh&&/boot|shoe|heel|footwear/i.test(o.name)){o.geometry.computeBoundingBox();sole.union(o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld));}});
+        ivyPreview.position.y=sole.isEmpty()?-bounds.min.y*scale:-sole.min.y;
+        ivyPreview.traverse(o=>{if(o.isSkinnedMesh){o.frustumCulled=false;o.castShadow=true;}});scene.add(ivyPreview);
         byId('band-room-status').textContent='Ivy ready. Rotate or choose another outfit.';
       }catch(error){if(id===previewId){disposeRig();byId('band-room-status').textContent='Ivy preview failed: '+error.message;}}
       return;
     }
-    rig=StageBand.create(role,ruler,style,false);scene.add(rig.root);
+    rig=StageBand.create(role,ruler,style,false);rig.mesh.castShadow=true;scene.add(rig.root);
   }
   ivyOutfit.addEventListener('change',()=>show('lead'));
   function tick(now){if(!renderer)return;frame=requestAnimationFrame(tick);
@@ -18250,11 +18300,11 @@ window.StageIvy={loadBundled,update,detach,preview:async key=>parseGLB(await bun
     saved=Stage3D.getCustomBand();byId('band-room-name').value=saved.name;ivyOutfit.value=saved.ivyOutfit||'retro';
     for(const r in selects)selects[r].value=saved.cast[r]==='ivy'&&!ivyAvailable?'rock':saved.cast[r]||'rock';
     try{
-      renderer=new T.WebGLRenderer({antialias:true,alpha:false});renderer.outputEncoding=T.sRGBEncoding;renderer.setPixelRatio(Math.min(1.7,devicePixelRatio||1));host.replaceChildren(renderer.domElement);
+      renderer=new T.WebGLRenderer({antialias:true,alpha:false});renderer.outputEncoding=T.sRGBEncoding;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=.92;renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;renderer.setPixelRatio(Math.min(1.7,devicePixelRatio||1));host.replaceChildren(renderer.domElement);
       scene=new T.Scene();scene.background=new T.Color('#24212a');camera=new T.PerspectiveCamera(42,1,.05,30);
-      scene.add(new T.HemisphereLight(0xfff0de,0x6a677f,1.45));const key=new T.DirectionalLight(0xffe6d0,1.65);key.position.set(2,4,4);scene.add(key);
-      const rim=new T.DirectionalLight(0x9fbaff,1.05);rim.position.set(-2,3,-4);scene.add(rim);
-      const platform=new T.Mesh(new T.CylinderGeometry(.68,.74,.08,64),new T.MeshStandardMaterial({color:0x38323b,roughness:.8}));platform.position.y=-.05;scene.add(platform);
+      scene.add(new T.HemisphereLight(0xfff0de,0x6a677f,1.05));const key=new T.DirectionalLight(0xffe6d0,1.5);key.position.set(2,4,4);key.castShadow=true;key.shadow.mapSize.set(1024,1024);key.shadow.camera.left=key.shadow.camera.bottom=-2;key.shadow.camera.right=key.shadow.camera.top=2;key.shadow.normalBias=.018;key.shadow.bias=-.0002;scene.add(key);
+      const rim=new T.DirectionalLight(0x9fbaff,.72);rim.position.set(-2,3,-4);scene.add(rim);
+      const platform=new T.Mesh(new T.CylinderGeometry(.68,.74,.08,64),new T.MeshStandardMaterial({color:0x38323b,roughness:.8}));platform.position.y=-.04;platform.receiveShadow=true;scene.add(platform);
       ruler=new T.DataTexture(new Uint8Array([75,155,220,255]),4,1,T.LuminanceFormat);ruler.minFilter=ruler.magFilter=T.NearestFilter;ruler.needsUpdate=true;
       reset();show(selected);observer=new ResizeObserver(resize);observer.observe(host);resize();prev=performance.now();frame=requestAnimationFrame(tick);host.focus();
     }catch(error){byId('band-room-status').textContent='3D preview unavailable: '+error.message+' — lineup selection still works.';if(renderer)renderer.dispose();renderer=null;}
