@@ -2701,6 +2701,12 @@ body.fret-legacy :is(.hud-stage-left,.hud-stage-right){bottom:65px;}
 body.fret-legacy .hud-nps-row {background:#0d1010aa;border:0;}
 body.fret-legacy .hud-stars-row {border:1px solid #837659;border-radius:8px;background:#1a1b18;}
 
+/* Private wardrobe trial */
+.ivy-garment-selects{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.ivy-garment-selects label{display:flex;flex-direction:column;gap:4px;min-width:0}.ivy-garment-selects select{min-width:0}.ivy-garment-selects select:disabled{opacity:.74}@media(max-width:700px){.ivy-garment-selects{grid-template-columns:1fr}}
+
+/* Keep full garment names legible within the narrow Band Room sidebar. */
+.ivy-garment-selects{grid-template-columns:1fr;gap:6px}.ivy-garment-selects label{display:grid;grid-template-columns:110px minmax(0,1fr);align-items:center;gap:8px}.ivy-garment-selects select{font-size:13px;text-transform:none;padding-inline:8px;min-width:0}.ivy-garment-selects select:disabled{opacity:.82}
+
 </style>
 </head>
 <body>
@@ -3657,7 +3663,7 @@ body.fret-legacy .hud-stars-row {border:1px solid #837659;border-radius:8px;back
         <aside class="band-room-cast">
           <label for="band-room-name">BAND NAME</label><input id="band-room-name" maxlength="40" type="text" value="Custom band"/>
           <label for="band-room-preset">START FROM</label><select class="gh-select full" id="band-room-preset"><option value="rock">Low Saints</option><option value="punk">Riot Static</option><option value="goth">Veilburn</option><option value="metal">Ironwake</option></select>
-          <div id="band-room-roles"></div><label id="ivy-outfit-row" hidden>IVY OUTFIT <select id="ivy-outfit" class="gh-select full"><option value="retro">Retro flare</option><option value="micro">Pleated skirt</option><option value="cargo">Baggy streetwear</option></select></label>
+          <div id="band-room-roles"></div><div id="ivy-outfit-row" hidden><div class="ivy-garment-selects"><label>IVY TOP <select id="ivy-top" class="gh-select full"></select></label><label>LOWER GARMENT <select id="ivy-bottom" class="gh-select full"></select></label><label>FOOTWEAR <select id="ivy-shoes" class="gh-select full"></select></label></div><select id="ivy-outfit" hidden aria-hidden="true" tabindex="-1"><option value="retro">retro</option><option value="micro">micro</option><option value="cargo">cargo</option><option value="night-retro">night-retro</option><option value="night-cargo">night-cargo</option><option value="night-micro">night-micro</option><option value="punk-retro">punk-retro</option><option value="punk-cargo">punk-cargo</option><option value="punk-micro">punk-micro</option></select><small id="ivy-outfit-fit" style="display:block;margin-top:6px"></small></div>
           <button id="band-room-save" class="gh-stamp-btn primary" type="button">USE THIS LINEUP</button><small id="band-room-status" role="status">Pick a performer for each instrument.</small>
         </aside>
         <section class="band-room-display"><div id="band-room-view" tabindex="0" aria-label="3D model, drag to rotate, wheel to zoom"></div>
@@ -15595,6 +15601,24 @@ window.StageSkirtMotion={update,restore,setEnabled(v,a){enabled=!!v;if(!enabled&
 
 </script>
   <script>
+(function(){'use strict';const rows=[{"key":"retro","top":"retro","bottom":"retro","shoes":"ruched"},{"key":"micro","top":"retro","bottom":"micro","shoes":"ruched"},{"key":"cargo","top":"retro","bottom":"cargo","shoes":"ruched"},{"key":"night-retro","top":"night","bottom":"retro","shoes":"heel"},{"key":"night-cargo","top":"night","bottom":"cargo","shoes":"heel"},{"key":"night-micro","top":"night","bottom":"micro","shoes":"ruched"},{"key":"punk-retro","top":"punk","bottom":"retro","shoes":"heel"},{"key":"punk-cargo","top":"punk","bottom":"cargo","shoes":"heel"},{"key":"punk-micro","top":"punk","bottom":"micro","shoes":"ruched"},{"key":"retro-heel","top":"retro","bottom":"retro","shoes":"heel"},{"key":"cargo-heel","top":"retro","bottom":"cargo","shoes":"heel"},{"key":"rocker-retro","top":"rockerOversized","bottom":"retro","shoes":"heel"},{"key":"rocker-cargo","top":"rockerOversized","bottom":"cargo","shoes":"heel"},{"key":"rocker-micro","top":"rockerOversized","bottom":"micro","shoes":"ruched"},{"key":"camisole-retro","top":"camisole","bottom":"retro","shoes":"heel"},{"key":"camisole-cargo","top":"camisole","bottom":"cargo","shoes":"heel"},{"key":"camisole-micro","top":"camisole","bottom":"micro","shoes":"ruched"},{"key":"taupe-retro","top":"taupe","bottom":"retro","shoes":"heel"},{"key":"taupe-cargo","top":"taupe","bottom":"cargo","shoes":"heel"},{"key":"taupe-micro","top":"taupe","bottom":"micro","shoes":"ruched"},{"key":"graphite-retro","top":"tee","bottom":"retro","shoes":"heel"},{"key":"graphite-cargo","top":"tee","bottom":"cargo","shoes":"heel"},{"key":"graphite-micro","top":"tee","bottom":"micro","shoes":"ruched"},{"key":"slate-retro","top":"tubeSlate","bottom":"retro","shoes":"heel"},{"key":"slate-cargo","top":"tubeSlate","bottom":"cargo","shoes":"heel"},{"key":"slate-micro","top":"tubeSlate","bottom":"micro","shoes":"ruched"},{"key":"grunge-retro","top":"grungePullover","bottom":"retro","shoes":"heel"},{"key":"grunge-cargo","top":"grungePullover","bottom":"cargo","shoes":"heel"},{"key":"grunge-micro","top":"grungePullover","bottom":"micro","shoes":"ruched"}];const labels={"top":{"retro":"Retro halter","night":"Night Drive","punk":"Punk Revival","rockerOversized":"Oversized rocker tee","camisole":"Camisole crop tank","taupe":"Taupe ruched spaghetti top","tee":"Washed graphite tee","tubeSlate":"Slate rib tube top","grungePullover":"Wide-stripe grunge pullover"},"bottom":{"retro":"Retro flare jeans","micro":"Pleated skirt + stockings","cargo":"Baggy cargo"},"shoes":{"ruched":"Ruched stack heels","heel":"Ankle heels"}};const row=key=>rows.find(r=>r.key===key)||rows[0];function choices(key,field){const c=row(key);let valid=rows.filter(r=>field==='top'?r.bottom===c.bottom:field==='bottom'?r.top===c.top:r.top===c.top&&r.bottom===c.bottom);return [...new Set(valid.map(r=>r[field]))].map(id=>({id,label:labels[field][id]}));}function choose(key,field,value){const c=row(key);if(!['top','bottom','shoes'].includes(field))return c;let valid=rows.filter(r=>r[field]===value&&(field==='top'?r.bottom===c.bottom:field==='bottom'?r.top===c.top:r.top===c.top&&r.bottom===c.bottom));return valid.find(r=>r.shoes===c.shoes)||valid[0]||c;}window.IvyWardrobe={rows,labels,row,choices,choose,isValid:key=>rows.some(r=>r.key===key)};})();
+
+</script>
+  <script>
+(function(){'use strict';
+ const ROOT='assets/ivy/wardrobe-pack/',MAX_BYTES=128*1024*1024,CACHE_BYTES=64*1024*1024;
+ const cache=new Map(),descriptors=new Map();let fetched=0,cacheHits=0;
+ const okayId=id=>typeof id==='string'&&/^[a-f0-9]{20}$/.test(id);
+ const integer=(n,min,max)=>Number.isInteger(n)&&n>=min&&n<=max;
+ async function hash(bytes){if(!window.crypto?.subtle)return null;return [...new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))].map(x=>x.toString(16).padStart(2,'0')).join('');}
+ async function descriptor(key){if(!window.IvyWardrobe?.isValid(key))throw Error('Unknown outfit');if(descriptors.has(key))return descriptors.get(key);const pending=fetch(ROOT+key+'.json').then(r=>{if(!r.ok)throw Error('Wardrobe catalog '+r.status);return r.json()}).then(m=>{if(m.version!==1||m.key!==key||!integer(m.model?.size,20,MAX_BYTES)||!m.packs||!Array.isArray(m.model.parts))throw Error('Invalid outfit catalog');return m;});descriptors.set(key,pending);try{return await pending}catch(e){descriptors.delete(key);throw e}}
+ function pack(id,meta){if(!okayId(id)||!integer(meta?.size,1,MAX_BYTES)||typeof meta.sha256!=='string'||!meta.sha256.startsWith(id))return Promise.reject(Error('Invalid wardrobe chunk'));if(cache.has(id)){const c=cache.get(id);if(c.size!==meta.size)return Promise.reject(Error('Wardrobe chunk size mismatch'));cache.delete(id);cache.set(id,c);cacheHits++;return c.promise;}const c={size:meta.size,promise:null};c.promise=fetch(ROOT+'chunk-'+id+'.bin').then(async r=>{if(!r.ok)throw Error('Wardrobe chunk '+r.status);const bytes=await r.arrayBuffer();if(bytes.byteLength!==meta.size)throw Error('Incomplete wardrobe chunk');const h=await hash(bytes);if(h&&h!==meta.sha256)throw Error('Wardrobe chunk integrity');fetched+=bytes.byteLength;return new Uint8Array(bytes)}).catch(e=>{cache.delete(id);throw e});cache.set(id,c);return c.promise;}
+ function trim(protect){let total=[...cache.values()].reduce((v,c)=>v+c.size,0);for(const [id,c] of cache){if(total<=CACHE_BYTES)break;if(protect.has(id))continue;cache.delete(id);total-=c.size;}}
+ async function load(key){const m=await descriptor(key),m0=m.model,ids=new Set(m0.parts.map(p=>p[0]));const bytes=await Promise.all([...ids].map(async id=>[id,await pack(id,m.packs[id])]));const loaded=new Map(bytes),out=new Uint8Array(m0.size),prefix=Uint8Array.fromBase64?Uint8Array.fromBase64(m0.prefix):Uint8Array.from(atob(m0.prefix),c=>c.charCodeAt(0));if(prefix.length<28||prefix.length>out.length)throw Error('Invalid outfit header');out.set(prefix);const ordered=[...m0.parts].sort((a,b)=>a[2]-b[2]);let end=prefix.length;for(const [id,off,dest,len] of ordered){const data=loaded.get(id);if(!data||!integer(off,0,data.length)||!integer(len,1,data.length-off)||dest!==end||dest+len>out.length)throw Error('Invalid wardrobe segment');out.set(data.subarray(off,off+len),dest);end+=len;}if(end!==out.length||new DataView(out.buffer).getUint32(0,true)!==0x46546c67||new DataView(out.buffer).getUint32(8,true)!==out.byteLength)throw Error('Incomplete GLB');const h=await hash(out.buffer);if(h&&h!==m0.sha256)throw Error('Outfit integrity');trim(ids);return out.buffer;}
+ window.IvyWardrobePack={load,stats:()=>({fetched,cacheHits,cacheBytes:[...cache.values()].reduce((v,c)=>v+c.size,0),packs:cache.size})};
+})();
+</script>
+  <script>
 
 /* StageForge character adapter for the existing Legends of Fret stage.
    The original band animation and guitar are retained as an invisible driver. */
@@ -15658,7 +15682,8 @@ async function bundledBytes(key){
   const packed=Uint8Array.fromBase64?Uint8Array.fromBase64(encoded):Uint8Array.from(atob(encoded),c=>c.charCodeAt(0));
   return new Response(new Blob([packed]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
  }
- if(!['retro','micro','cargo'].includes(key))throw Error('Unknown Ivy outfit');
+ if(!(window.IvyWardrobe?.isValid(key)||['retro','micro','cargo'].includes(key)))throw Error('Unknown Ivy outfit');
+ if(window.IvyWardrobePack)return window.IvyWardrobePack.load(key);
  const response=await fetch('assets/ivy/'+key+'.glb');
  if(!response.ok)throw Error('Lead model unavailable ('+response.status+')');
  return response.arrayBuffer();
@@ -16250,7 +16275,7 @@ window.StageIvy={loadBundled,update,detach,preview:async key=>parseGLB(await bun
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
     if (saved && typeof saved === 'object') {
       if (saved.band === 'custom' || Object.prototype.hasOwnProperty.call(bands, saved.band)) prefs.band = saved.band;
-      if (['retro','micro','cargo'].includes(saved.ivyOutfit))prefs.ivyOutfit=saved.ivyOutfit;
+      if (window.IvyWardrobe?.isValid(saved.ivyOutfit)||['retro','micro','cargo'].includes(saved.ivyOutfit))prefs.ivyOutfit=saved.ivyOutfit;
       if (saved.cast && typeof saved.cast === 'object') for (const role of ['lead','bass','voice','kit']) if (Object.prototype.hasOwnProperty.call(bands,saved.cast[role]) || role==='lead'&&saved.cast[role]==='ivy') prefs.cast[role]=saved.cast[role];
       if (typeof saved.customName === 'string') prefs.customName=saved.customName.trim().slice(0,40)||'Custom band';
       if (guestModes.includes(saved.guest)) prefs.guest = saved.guest;
@@ -16324,7 +16349,7 @@ window.StageIvy={loadBundled,update,detach,preview:async key=>parseGLB(await bun
   function setCustomBand(name,cast,outfit='retro') {
     const next={};
     for (const role of ['lead','bass','voice','kit']) if (Object.prototype.hasOwnProperty.call(bands,cast?.[role]) || role==='lead'&&cast?.[role]==='ivy') next[role]=cast[role]; else return false;
-    prefs.cast=next; prefs.ivyOutfit=['retro','micro','cargo'].includes(outfit)?outfit:'retro'; prefs.customName=String(name||'Custom band').trim().slice(0,40)||'Custom band'; prefs.band='custom';
+    prefs.cast=next; prefs.ivyOutfit=(window.IvyWardrobe?.isValid(outfit)||['retro','micro','cargo'].includes(outfit))?outfit:'retro'; prefs.customName=String(name||'Custom band').trim().slice(0,40)||'Custom band'; prefs.band='custom';
     if(selector) selector.value='custom'; savePrefs(); selectBand(songData.genre); return true;
   }
   function selectBand(genre) {
@@ -18254,6 +18279,21 @@ window.StageIvy={loadBundled,update,detach,preview:async key=>parseGLB(await bun
   let selected='lead', renderer, scene, camera, rig, frame=0, angle=.13, elevation=.08, dist=3.0, focus=1.0, prev=0, drag, observer, ruler;
   const selects={}, ivyOutfit=byId('ivy-outfit'), ivyRow=byId('ivy-outfit-row'), ivyAvailable=!!window.StageIvy&&/^https?:$/.test(location.protocol);
   let ivyPreview=null, previewId=0;
+  const wardrobe=window.IvyWardrobe, garmentFields={top:byId("ivy-top"),bottom:byId("ivy-bottom"),shoes:byId("ivy-shoes")};
+  if(wardrobe){const original=ivyOutfit.value;ivyOutfit.replaceChildren(...wardrobe.rows.map(r=>new Option(r.key,r.key)));ivyOutfit.value=wardrobe.isValid(original)?original:wardrobe.rows[0].key;}
+  function syncGarments(note=""){
+    if(!wardrobe)return;
+    const current=wardrobe.row(ivyOutfit.value);
+    for(const [field,select] of Object.entries(garmentFields)){
+      if(!select)continue;const options=wardrobe.choices(current.key,field);
+      select.replaceChildren(...options.map(x=>new Option(x.label,x.id)));select.value=current[field];select.disabled=options.length<2;
+    }
+    const fit=byId("ivy-outfit-fit");if(fit)fit.textContent=note||"Compatible fits only. More footwear and layers will follow after validation.";
+  }
+  for(const [field,select] of Object.entries(garmentFields))select?.addEventListener("change",()=>{
+    const previous=wardrobe.row(ivyOutfit.value),next=wardrobe.choose(previous.key,field,select.value);
+    ivyOutfit.value=next.key;syncGarments(field==="shoes"||previous.shoes===next.shoes?"":"Footwear adjusted to the verified fit.");show("lead");
+  });
   let saved=Stage3D.getCustomBand();
   for(const [role,label] of Object.entries(roles)){
     const row=document.createElement('div');row.className='band-room-slot';
@@ -18264,7 +18304,7 @@ window.StageIvy={loadBundled,update,detach,preview:async key=>parseGLB(await bun
     if(role==='lead'&&ivyAvailable)select.add(new Option('Ivy / Afterglow','ivy'));select.value=saved.cast[role]==='ivy'&&!ivyAvailable?'rock':saved.cast[role]||'rock';select.addEventListener('change',()=>show(role));
     selects[role]=select;row.append(lab,inspect,select);slots.append(row);
   }
-  byId('band-room-name').value=saved.name;ivyOutfit.value=saved.ivyOutfit||'retro';
+  byId('band-room-name').value=saved.name;ivyOutfit.value=saved.ivyOutfit||'retro';syncGarments();
   byId('band-room-preset').addEventListener('change',e=>{for(const r in selects)selects[r].value=e.target.value;show(selected);});
   function disposeRig(){if(ivyPreview){StageIvy.disposePreview(ivyPreview);ivyPreview=null;}if(!rig)return;scene.remove(rig.root);rig.mesh.geometry.dispose();rig.mesh.skeleton.dispose();for(const m of rig.mesh.material){m.map?.dispose();m.dispose();}rig=null;}
   function resize(){if(!renderer||!host.clientWidth||!host.clientHeight)return;renderer.setSize(host.clientWidth,host.clientHeight,false);camera.aspect=host.clientWidth/host.clientHeight;camera.updateProjectionMatrix();}
@@ -18304,7 +18344,7 @@ window.StageIvy={loadBundled,update,detach,preview:async key=>parseGLB(await bun
   }
   function start(){
     modal.classList.remove('hidden');openButton.setAttribute('aria-expanded','true');
-    saved=Stage3D.getCustomBand();byId('band-room-name').value=saved.name;ivyOutfit.value=saved.ivyOutfit||'retro';
+    saved=Stage3D.getCustomBand();byId('band-room-name').value=saved.name;ivyOutfit.value=saved.ivyOutfit||'retro';syncGarments();
     for(const r in selects)selects[r].value=saved.cast[r]==='ivy'&&!ivyAvailable?'rock':saved.cast[r]||'rock';
     try{
       renderer=new T.WebGLRenderer({antialias:true,alpha:false});renderer.outputEncoding=T.sRGBEncoding;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=.92;renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;renderer.setPixelRatio(Math.min(1.7,devicePixelRatio||1));host.replaceChildren(renderer.domElement);

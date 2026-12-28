@@ -2690,3 +2690,9 @@ body.fret-legacy .mult-number {font-family:Oswald,sans-serif;font-style:italic; 
 body.fret-legacy :is(.hud-stage-left,.hud-stage-right){bottom:65px;}
 body.fret-legacy .hud-nps-row {background:#0d1010aa;border:0;}
 body.fret-legacy .hud-stars-row {border:1px solid #837659;border-radius:8px;background:#1a1b18;}
+
+/* Private wardrobe trial */
+.ivy-garment-selects{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.ivy-garment-selects label{display:flex;flex-direction:column;gap:4px;min-width:0}.ivy-garment-selects select{min-width:0}.ivy-garment-selects select:disabled{opacity:.74}@media(max-width:700px){.ivy-garment-selects{grid-template-columns:1fr}}
+
+/* Keep full garment names legible within the narrow Band Room sidebar. */
+.ivy-garment-selects{grid-template-columns:1fr;gap:6px}.ivy-garment-selects label{display:grid;grid-template-columns:110px minmax(0,1fr);align-items:center;gap:8px}.ivy-garment-selects select{font-size:13px;text-transform:none;padding-inline:8px;min-width:0}.ivy-garment-selects select:disabled{opacity:.82}

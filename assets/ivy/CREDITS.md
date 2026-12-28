@@ -12,3 +12,6 @@ The three game-ready outfits are original fitted and animated StageForge-derived
 - Three.js and GLTFLoader: MIT, https://github.com/mrdoob/three.js. See THREE-LICENSE.txt.
 
 No third-party commercial game models or music are supplied by these character assets.
+Private wardrobe candidates: Night Drive and Punk Revival alternate tops derived from MargaretToigo (MRT), Bodice-style top CC0 (same source above), original fitted UV/materials by StageForge. Heel ankle boots derived from punkduck Female half-boots, CC BY 4.0, https://static.makehumancommunity.org/assets/assetpacks/shoes03.html and https://creativecommons.org/licenses/by/4.0/; native fit, cropped shaft, heel, weights and materials adapted. Original StageForge private creator, source reference pictures and body editing data are excluded.
+
+Additional candidate tops: MargaretToigo CC0 camisole and adapted punkduck MakeHuman taupe ruched spaghetti top, CC BY 3.0, https://static.makehumancommunity.org/assets/assetpacks/shirts01.html and https://creativecommons.org/licenses/by/3.0/; original StageForge tailoring, textures and weights. Original StageForge washed graphite tee, slate rib tube top, wide-stripe grunge pullover and oversized rocker tee.

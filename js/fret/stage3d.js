@@ -29,7 +29,7 @@
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
     if (saved && typeof saved === 'object') {
       if (saved.band === 'custom' || Object.prototype.hasOwnProperty.call(bands, saved.band)) prefs.band = saved.band;
-      if (['retro','micro','cargo'].includes(saved.ivyOutfit))prefs.ivyOutfit=saved.ivyOutfit;
+      if (window.IvyWardrobe?.isValid(saved.ivyOutfit)||['retro','micro','cargo'].includes(saved.ivyOutfit))prefs.ivyOutfit=saved.ivyOutfit;
       if (saved.cast && typeof saved.cast === 'object') for (const role of ['lead','bass','voice','kit']) if (Object.prototype.hasOwnProperty.call(bands,saved.cast[role]) || role==='lead'&&saved.cast[role]==='ivy') prefs.cast[role]=saved.cast[role];
       if (typeof saved.customName === 'string') prefs.customName=saved.customName.trim().slice(0,40)||'Custom band';
       if (guestModes.includes(saved.guest)) prefs.guest = saved.guest;
@@ -103,7 +103,7 @@
   function setCustomBand(name,cast,outfit='retro') {
     const next={};
     for (const role of ['lead','bass','voice','kit']) if (Object.prototype.hasOwnProperty.call(bands,cast?.[role]) || role==='lead'&&cast?.[role]==='ivy') next[role]=cast[role]; else return false;
-    prefs.cast=next; prefs.ivyOutfit=['retro','micro','cargo'].includes(outfit)?outfit:'retro'; prefs.customName=String(name||'Custom band').trim().slice(0,40)||'Custom band'; prefs.band='custom';
+    prefs.cast=next; prefs.ivyOutfit=(window.IvyWardrobe?.isValid(outfit)||['retro','micro','cargo'].includes(outfit))?outfit:'retro'; prefs.customName=String(name||'Custom band').trim().slice(0,40)||'Custom band'; prefs.band='custom';
     if(selector) selector.value='custom'; savePrefs(); selectBand(songData.genre); return true;
   }
   function selectBand(genre) {

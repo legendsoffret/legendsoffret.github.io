@@ -10,6 +10,21 @@
   let selected='lead', renderer, scene, camera, rig, frame=0, angle=.13, elevation=.08, dist=3.0, focus=1.0, prev=0, drag, observer, ruler;
   const selects={}, ivyOutfit=byId('ivy-outfit'), ivyRow=byId('ivy-outfit-row'), ivyAvailable=!!window.StageIvy&&/^https?:$/.test(location.protocol);
   let ivyPreview=null, previewId=0;
+  const wardrobe=window.IvyWardrobe, garmentFields={top:byId("ivy-top"),bottom:byId("ivy-bottom"),shoes:byId("ivy-shoes")};
+  if(wardrobe){const original=ivyOutfit.value;ivyOutfit.replaceChildren(...wardrobe.rows.map(r=>new Option(r.key,r.key)));ivyOutfit.value=wardrobe.isValid(original)?original:wardrobe.rows[0].key;}
+  function syncGarments(note=""){
+    if(!wardrobe)return;
+    const current=wardrobe.row(ivyOutfit.value);
+    for(const [field,select] of Object.entries(garmentFields)){
+      if(!select)continue;const options=wardrobe.choices(current.key,field);
+      select.replaceChildren(...options.map(x=>new Option(x.label,x.id)));select.value=current[field];select.disabled=options.length<2;
+    }
+    const fit=byId("ivy-outfit-fit");if(fit)fit.textContent=note||"Compatible fits only. More footwear and layers will follow after validation.";
+  }
+  for(const [field,select] of Object.entries(garmentFields))select?.addEventListener("change",()=>{
+    const previous=wardrobe.row(ivyOutfit.value),next=wardrobe.choose(previous.key,field,select.value);
+    ivyOutfit.value=next.key;syncGarments(field==="shoes"||previous.shoes===next.shoes?"":"Footwear adjusted to the verified fit.");show("lead");
+  });
   let saved=Stage3D.getCustomBand();
   for(const [role,label] of Object.entries(roles)){
     const row=document.createElement('div');row.className='band-room-slot';
@@ -20,7 +35,7 @@
     if(role==='lead'&&ivyAvailable)select.add(new Option('Ivy / Afterglow','ivy'));select.value=saved.cast[role]==='ivy'&&!ivyAvailable?'rock':saved.cast[role]||'rock';select.addEventListener('change',()=>show(role));
     selects[role]=select;row.append(lab,inspect,select);slots.append(row);
   }
-  byId('band-room-name').value=saved.name;ivyOutfit.value=saved.ivyOutfit||'retro';
+  byId('band-room-name').value=saved.name;ivyOutfit.value=saved.ivyOutfit||'retro';syncGarments();
   byId('band-room-preset').addEventListener('change',e=>{for(const r in selects)selects[r].value=e.target.value;show(selected);});
   function disposeRig(){if(ivyPreview){StageIvy.disposePreview(ivyPreview);ivyPreview=null;}if(!rig)return;scene.remove(rig.root);rig.mesh.geometry.dispose();rig.mesh.skeleton.dispose();for(const m of rig.mesh.material){m.map?.dispose();m.dispose();}rig=null;}
   function resize(){if(!renderer||!host.clientWidth||!host.clientHeight)return;renderer.setSize(host.clientWidth,host.clientHeight,false);camera.aspect=host.clientWidth/host.clientHeight;camera.updateProjectionMatrix();}
@@ -60,7 +75,7 @@
   }
   function start(){
     modal.classList.remove('hidden');openButton.setAttribute('aria-expanded','true');
-    saved=Stage3D.getCustomBand();byId('band-room-name').value=saved.name;ivyOutfit.value=saved.ivyOutfit||'retro';
+    saved=Stage3D.getCustomBand();byId('band-room-name').value=saved.name;ivyOutfit.value=saved.ivyOutfit||'retro';syncGarments();
     for(const r in selects)selects[r].value=saved.cast[r]==='ivy'&&!ivyAvailable?'rock':saved.cast[r]||'rock';
     try{
       renderer=new T.WebGLRenderer({antialias:true,alpha:false});renderer.outputEncoding=T.sRGBEncoding;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=.92;renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;renderer.setPixelRatio(Math.min(1.7,devicePixelRatio||1));host.replaceChildren(renderer.domElement);

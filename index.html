@@ -963,7 +963,7 @@
         <aside class="band-room-cast">
           <label for="band-room-name">BAND NAME</label><input id="band-room-name" maxlength="40" type="text" value="Custom band"/>
           <label for="band-room-preset">START FROM</label><select class="gh-select full" id="band-room-preset"><option value="rock">Low Saints</option><option value="punk">Riot Static</option><option value="goth">Veilburn</option><option value="metal">Ironwake</option></select>
-          <div id="band-room-roles"></div><label id="ivy-outfit-row" hidden>IVY OUTFIT <select id="ivy-outfit" class="gh-select full"><option value="retro">Retro flare</option><option value="micro">Pleated skirt</option><option value="cargo">Baggy streetwear</option></select></label>
+          <div id="band-room-roles"></div><div id="ivy-outfit-row" hidden><div class="ivy-garment-selects"><label>IVY TOP <select id="ivy-top" class="gh-select full"></select></label><label>LOWER GARMENT <select id="ivy-bottom" class="gh-select full"></select></label><label>FOOTWEAR <select id="ivy-shoes" class="gh-select full"></select></label></div><select id="ivy-outfit" hidden aria-hidden="true" tabindex="-1"><option value="retro">retro</option><option value="micro">micro</option><option value="cargo">cargo</option><option value="night-retro">night-retro</option><option value="night-cargo">night-cargo</option><option value="night-micro">night-micro</option><option value="punk-retro">punk-retro</option><option value="punk-cargo">punk-cargo</option><option value="punk-micro">punk-micro</option></select><small id="ivy-outfit-fit" style="display:block;margin-top:6px"></small></div>
           <button id="band-room-save" class="gh-stamp-btn primary" type="button">USE THIS LINEUP</button><small id="band-room-status" role="status">Pick a performer for each instrument.</small>
         </aside>
         <section class="band-room-display"><div id="band-room-view" tabindex="0" aria-label="3D model, drag to rotate, wheel to zoom"></div>
@@ -988,6 +988,8 @@
   <script defer src="js/fret/ivy/shorts-fit-extra.js"></script>
   <script defer src="js/fret/ivy/wallet-chain.js"></script>
   <script defer src="js/fret/ivy/skirt-motion.js"></script>
+  <script defer src="js/fret/ivy/wardrobe.js"></script>
+  <script defer src="js/fret/ivy/wardrobe-pack.js"></script>
   <script defer src="js/fret/ivy/ivy-stage.js"></script>
   <script defer src="js/fret/stage3d.js"></script>
   <script defer src="js/fret/band-room.js"></script>

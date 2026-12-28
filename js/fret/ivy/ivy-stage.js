@@ -61,7 +61,8 @@ async function bundledBytes(key){
   const packed=Uint8Array.fromBase64?Uint8Array.fromBase64(encoded):Uint8Array.from(atob(encoded),c=>c.charCodeAt(0));
   return new Response(new Blob([packed]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
  }
- if(!['retro','micro','cargo'].includes(key))throw Error('Unknown Ivy outfit');
+ if(!(window.IvyWardrobe?.isValid(key)||['retro','micro','cargo'].includes(key)))throw Error('Unknown Ivy outfit');
+ if(window.IvyWardrobePack)return window.IvyWardrobePack.load(key);
  const response=await fetch('assets/ivy/'+key+'.glb');
  if(!response.ok)throw Error('Lead model unavailable ('+response.status+')');
  return response.arrayBuffer();
