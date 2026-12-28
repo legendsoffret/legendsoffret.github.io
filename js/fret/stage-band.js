@@ -554,7 +554,18 @@
           p.push(v.getInt16(j+k*2,true)/30000);
           colors.push(v.getUint8(j+10+k)/120);
         }
-        uv.push(v.getUint16(j+6,true)/65535,v.getUint16(j+8,true)/65535);
+        if(group===2){
+          // MakeHuman's packed eye proxy points its visible forward pole at
+          // the unused bottom-right atlas swatch. Project the actual iris
+          // plane into the painted sclera/iris disk, not that black swatch.
+          const x=v.getInt16(j,true)/30000,y=v.getInt16(j+2,true)/30000;
+          const isMara=data===maraPacked;
+          const cx=isMara?.0322:.0350,cy=isMara?.7049:.7228;
+          const rx=isMara?.0172:.0168,ry=isMara?.0167:.0173;
+          uv.push(.706+.268*Math.max(-1,Math.min(1,(x-Math.sign(x)*cx)/rx)),
+                  .703+.268*Math.max(-1,Math.min(1,(y-cy)/ry)));
+          colors[colors.length-3]=colors[colors.length-2]=colors[colors.length-1]=1;
+        }else uv.push(v.getUint16(j+6,true)/65535,v.getUint16(j+8,true)/65535);
         const t=v.getUint8(j+15)/255;
         joints.push(map[v.getUint8(j+13)],map[v.getUint8(j+14)],0,0);
         weights.push(1-t,t,0,0);
@@ -2166,10 +2177,18 @@
     r.hips.position.set(0,.886,0); r.hips.rotation.set(0,0,0); r.hips.updateMatrix();
     r.chest.rotation.set(.025,0,Math.sin(t*.8)*.008); r.chest.updateMatrix();
     r.head.rotation.set(-.018,Math.sin(t*.7)*.04,Math.sin(t*.9)*.018);
+    // Inspection is a calm standing pose, not the broad performance stance.
+    for(const leg of r.legs){
+      const s=leg.s;
+      const x=Math.abs(leg.top.position.x)+.055;
+      solve(leg,V(s*x,.11,s*.04),s*.13,0,1,turn.setFromEuler(euler.set(0,s*.08,0)));
+    }
     for(const arm of [r.left,r.right]) {
       const side=arm.s;
-      const goal=V(side*.285,.85,.025);
-      solve(arm,goal,side*.8,-.4,-.38,turn.setFromEuler(euler.set(.07,side*.06,-side*.08)));
+      const baseX=Math.abs(arm.top.position.x);
+      const relaxedY=.886+arm.top.position.y-(arm.len+Math.abs(arm.end.position.y))*.91;
+      const goal=V(side*(baseX+.075),relaxedY,.045);
+      solve(arm,goal,side*.22,-.13,-.65,turn.setFromEuler(euler.set(.04,side*.08,-side*.04)));
     }
   }
   window.StageBand={create,pose,playStrings,sing,strike,inspect};

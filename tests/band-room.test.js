@@ -13,7 +13,17 @@ for(const style of ['rock','punk','goth','metal'])for(const role of ['lead','bas
  const rig=create(role,null,style,false);page.StageBand.inspect(rig,Math.PI,.016);rig.root.updateMatrixWorld(true);
  assert(rig.mesh.isSkinnedMesh); for(const b of rig.mesh.skeleton.bones)assert(b.matrixWorld.elements.every(Number.isFinite));
 }
-page.StageBand.create=(...args)=>(latest[args[0]]=create(...args));
+for(const [role,style] of [['lead','rock'],['bass','punk']]){
+ const rig=create(role,null,style,false),geo=rig.mesh.geometry, group=geo.groups[2];
+ const ids=[...new Set(geo.index.array.subarray(group.start,group.start+group.count))],p=geo.attributes.position,uv=geo.attributes.uv,col=geo.attributes.color;
+ const z=Math.max(...ids.map(i=>p.getZ(i)));
+ const face=ids.filter(i=>p.getZ(i)>z-.00015);
+ assert(face.length>3);
+ for(const i of face){assert(Math.abs(uv.getX(i)-.706)<.08);assert(Math.abs(uv.getY(i)-.703)<.08);assert(Math.abs(col.getX(i)-1)<1e-5);}
+ page.StageBand.inspect(rig,0,.016);rig.root.updateMatrixWorld(true);
+ const feet=rig.legs.map(l=>l.end.getWorldPosition(new THREE.Vector3()));
+ assert(Math.abs(feet[0].x-feet[1].x)<.55,'inspection stance is not a wide stage lunge');
+}page.StageBand.create=(...args)=>(latest[args[0]]=create(...args));
 const stage=page.Stage3D; 
 assert(stage.setCustomBand('Mixed lineup',{lead:'rock',bass:'punk',voice:'goth',kit:'metal'}));
 stage.setEnabled(true);stage.setStageVisible(true);stage.setSongData({genre:'Rock'});
