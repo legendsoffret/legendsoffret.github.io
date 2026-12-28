@@ -1858,7 +1858,12 @@
       let lane=note?.lanes?.[0]??2;
       if(held) for(let j=0;j<5;j++) if(heldFrets[j]) lane=j;
       const fret=lane>=0 && lane<=4?lane/4:0;
-      r.slide=ease(r.slide??fret,fret,21);
+      // The visible fretting wrist has a bounded travel speed. Chart
+      // judgement is untouched; the hand approaches distant frets over
+      // several frames instead of jumping 9cm in a single frame.
+      const prior=r.slide??fret,next=ease(prior,fret,21);
+      const maxSlide=(3.6+1.1*(r.solo||0))*safeDt;
+      r.slide=prior+Math.max(-maxSlide,Math.min(maxSlide,next-prior));
       const rate=notes.length?countNotesInWindow(notes,songTime-.54,songTime+.08)/.62:signal*6;
       const intensity=performanceIntensity(rate,anim.currentBpm,signal,playing,soloActive&&!isBass);
       r.energy=ease(r.energy||0,intensity,7);
