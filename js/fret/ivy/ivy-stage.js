@@ -471,6 +471,11 @@ function strapSurface(a,r){
 function fitStrap(a,r){
  if(!r.strap)return;
  const b=a.b,toLocal=o=>r.root.worldToLocal(pos(o)),pts=strapSurface(a,r);
+ // Exact broad phase: the old method visited EVERY posed skin vertex
+ // for 119 separate strap queries. A spatial grid rejects impossible
+ // candidates before the identical cylinder/envelope test.
+ const cell=.055,grid=new Map(),cellKey=(x,y,z)=>((x+256)*512+(y+256))*512+(z+256);
+ for(const p of pts){const id=cellKey(Math.floor(p.x/cell),Math.floor(p.y/cell),Math.floor(p.z/cell));let bucket=grid.get(id);if(!bucket){bucket=[];grid.set(id,bucket);}bucket.push(p);}
  const clav=toLocal(b.clavicle_l),sh=toLocal(b.upperarm_l),chest=toLocal(b.spine_03),hip=toLocal(b.pelvis);
  const shoulder=sh.clone().lerp(clav,.20);
  const pin0=new T.Vector3(-.171,-.322,-.029).applyMatrix4(r.axe.matrix);
@@ -489,16 +494,26 @@ function fitStrap(a,r){
  const nn=controls.length,steps=40,centers=[],ns=[];
  function pushOutside(p,n,margin){
    // Conservative local envelope in tangent plane; edge points are projected independently.
-   let uplift=0;for(const s of pts){if(n.y>.3&&s.y>shoulder.y+.10)continue;const dx=s.x-p.x,dy=s.y-p.y,dz=s.z-p.z,along=dx*n.x+dy*n.y+dz*n.z,rad=dx*dx+dy*dy+dz*dz-along*along;
-     if(rad<.034*.034&&along>-.07&&along<.17)uplift=Math.max(uplift,along+margin);}
+   let uplift=0;
+   const lo=(v,d)=>Math.floor((v+Math.min(-.07*d,.17*d)-.034)/cell);
+   const hi=(v,d)=>Math.floor((v+Math.max(-.07*d,.17*d)+.034)/cell);
+   const x0=lo(p.x,n.x),x1=hi(p.x,n.x),y0=lo(p.y,n.y),y1=hi(p.y,n.y),z0=lo(p.z,n.z),z1=hi(p.z,n.z);
+   for(let x=x0;x<=x1;x++)for(let y=y0;y<=y1;y++)for(let z=z0;z<=z1;z++){
+     const bucket=grid.get(cellKey(x,y,z));if(!bucket)continue;
+     for(const s of bucket){if(n.y>.3&&s.y>shoulder.y+.10)continue;
+       const dx=s.x-p.x,dy=s.y-p.y,dz=s.z-p.z,along=dx*n.x+dy*n.y+dz*n.z,rad=dx*dx+dy*dy+dz*dz-along*along;
+       if(rad<.034*.034&&along>-.07&&along<.17)uplift=Math.max(uplift,along+margin);}
+   }
    return p.clone().addScaledVector(n,uplift);
  }
  for(let i=0;i<=steps;i++){const t=i/steps,u=t*(nn-1),k=Math.min(nn-2,Math.floor(u)),n=normals[k].clone().lerp(normals[k+1],u-k).normalize(),p=curve.getPoint(t);
    centers.push(i===0||i===steps?p:pushOutside(p,n,.009));ns.push(n);}
  if(r.strap.geometry.attributes.position.count!==centers.length*2){
-   r.strap.geometry.dispose();r.strap.geometry=new T.PlaneGeometry(1,1,1,steps);
+   if(!a.originalStrap)a.originalStrap={geometry:r.strap.geometry,material:r.strap.material};
+   else r.strap.geometry.dispose();
+   r.strap.geometry=new T.PlaneGeometry(1,1,1,steps);
    const cv=document.createElement('canvas');cv.width=64;cv.height=128;const ctx=cv.getContext('2d');ctx.fillStyle='#221b1d';ctx.fillRect(0,0,64,128);ctx.fillStyle='#383034';ctx.fillRect(2,0,3,128);ctx.fillRect(59,0,3,128);ctx.fillStyle='#766060';for(let j=0;j<128;j+=10){ctx.fillRect(7,j,2,4);ctx.fillRect(55,j,2,4);}const tex=new T.CanvasTexture(cv);tex.wrapT=T.RepeatWrapping;tex.repeat.y=16;tex.encoding=T.sRGBEncoding;
-   r.strap.material.dispose();r.strap.material=new T.MeshStandardMaterial({map:tex,color:0xbdb7b7,roughness:.83,side:T.DoubleSide});
+   if(r.strap.material!==a.originalStrap.material){r.strap.material.map?.dispose();r.strap.material.dispose();}r.strap.material=new T.MeshStandardMaterial({map:tex,color:0xbdb7b7,roughness:.83,side:T.DoubleSide});
  }
  const attr=r.strap.geometry.attributes.position;let prev=null;
  for(let i=0;i<centers.length;i++){
@@ -607,6 +622,7 @@ function update(r,dt){
  hairUpdate(a,dt);
 }
 function detach(){
+ if(attached?.originalStrap&&attached.r.strap){const s=attached.r.strap,old=attached.originalStrap;if(s.geometry!==old.geometry)s.geometry.dispose();if(s.material!==old.material){s.material.map?.dispose();s.material.dispose();}s.geometry=old.geometry;s.material=old.material;}
  if(attached){window.StageSkirtMotion?.restore(attached);restoreLeftWeb(attached);window.StageWalletChain?.restore(attached);window.StageCargoFit?.restore(attached);if(attached.pickMesh){attached.pickMesh.parent?.remove(attached.pickMesh);attached.pickMesh.geometry.dispose();attached.pickMesh.material.dispose();}if(attached.topFit){const {o,base,normal}=attached.topFit;o.geometry.attributes.position.array.set(base);o.geometry.attributes.position.needsUpdate=true;if(normal){o.geometry.attributes.normal.array.set(normal);o.geometry.attributes.normal.needsUpdate=true;}}if(attached.waistRig)for(const {si,sw,indices,weights} of attached.waistRig){si.array.set(indices);sw.array.set(weights);si.needsUpdate=sw.needsUpdate=true;}if(attached.hair)attached.hair.stop();if(attached.nylonFit){const {nylon,base,normal}=attached.nylonFit;nylon.geometry.attributes.position.array.set(base);nylon.geometry.attributes.normal.array.set(normal);nylon.geometry.attributes.position.needsUpdate=true;nylon.geometry.attributes.normal.needsUpdate=true;}attached.r.mesh.visible=true; attached.model.parent?.remove(attached.model);attached=null;}
 }
 function setHairEnabled(value){

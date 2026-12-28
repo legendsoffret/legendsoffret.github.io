@@ -2042,6 +2042,9 @@
       r.left.end.roll.quaternion.identity().slerp(r.left.end.quaternion,.5);
       r.right.end.roll.quaternion.identity().slerp(r.right.end.quaternion,.5);
     }
+    // Ivy's anatomical adapter owns the fitted strap. Do not rebuild the
+    // old driver's geometry/material before the adapter rebuilds it again.
+    if(r.ivyPose)return;
     // Strap follows the shoulder line and instrument pins.
     const reeveStrap=r.id===14||r.id===4;
     const pins=r.id===4?bassSling:sling;
