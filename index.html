@@ -214,7 +214,7 @@
           </span>
         </button>
 
-        <div class="tape-key-strip" id="home-key-strip"></div>
+        <button id="btn-band-room" class="gh-slab"><span class="slab-pick"><svg class="ico"><use href="#ico-guitar"/></svg></span><span class="slab-body"><span class="slab-title">BAND ROOM</span><span class="slab-sub">INSPECT CHARACTERS / CREATE YOUR LINEUP</span></span></button><div class="tape-key-strip" id="home-key-strip"></div>
       </nav>
     </div>
   </main>
@@ -484,7 +484,7 @@
                 <span>3D PS2 BAND</span>
               </label>
               <label class="stage-band-select" for="stage-lineup">3D LINEUP
-                <select id="stage-lineup" class="gh-select">
+                <select id="stage-lineup" class="gh-select"><option value="custom">YOUR CUSTOM BAND</option>
                   <option value="auto">AUTO / SONG GENRE</option>
                   <option value="goth">VEILBURN / GOTH</option>
                   <option value="punk">RIOT STATIC / PUNK</option>
@@ -884,7 +884,7 @@
         <div class="setting-block two-sliders">
           <div>
             <div class="setting-head">
-              <label for="opt-neck-theme">FRETBOARD NECK STYLE</label>
+              <label for="opt-hud-style">HUD STYLE</label><select id="opt-hud-style" class="gh-select full"><option value="modern">MODERN / DEFAULT</option><option value="legacy">LEGACY / ARCADE</option></select><label for="opt-neck-theme">FRETBOARD NECK STYLE</label>
             </div>
             <select id="opt-neck-theme" class="gh-select full">
               <option value="rosewood" selected>ROSEWOOD CLASSIC (DEFAULT)</option>
@@ -956,6 +956,24 @@
     </div>
   </div>
 
+  <div id="band-room" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="band-room-title">
+    <div class="modal-window band-room-window">
+      <div class="modal-header"><div><h2 id="band-room-title">BAND ROOM</h2><p class="modal-sub">CAST / INSPECT / CUSTOM LINEUP</p></div><button id="band-room-close" class="modal-close-btn" aria-label="Close band room">X</button></div>
+      <div class="band-room-grid">
+        <aside class="band-room-cast">
+          <label for="band-room-name">BAND NAME</label><input id="band-room-name" maxlength="40" type="text" value="Custom band"/>
+          <label for="band-room-preset">START FROM</label><select class="gh-select full" id="band-room-preset"><option value="rock">Low Saints</option><option value="punk">Riot Static</option><option value="goth">Veilburn</option><option value="metal">Ironwake</option></select>
+          <div id="band-room-roles"></div>
+          <button id="band-room-save" class="gh-stamp-btn primary" type="button">USE THIS LINEUP</button><small id="band-room-status" role="status">Pick a performer for each instrument.</small>
+        </aside>
+        <section class="band-room-display"><div id="band-room-view" tabindex="0" aria-label="3D model, drag to rotate, wheel to zoom"></div>
+          <div class="band-room-caption"><strong id="band-room-character">Performer</strong><span>DRAG TO ROTATE / WHEEL TO ZOOM</span></div>
+          <div class="band-room-controls"><button id="band-room-reset" class="gh-small-btn">RESET VIEW</button><button id="band-room-face" class="gh-small-btn">FACE</button><button id="band-room-body" class="gh-small-btn">FULL BODY</button></div>
+          <small>Interim roster. More characters, outfits and instruments are in development.</small>
+        </section>
+      </div>
+    </div>
+  </div>
   <script defer src="js/audio.js"></script>
   <script defer src="js/chart-parser.js"></script>
   <script defer src="js/sng-loader.js"></script>
@@ -963,7 +981,9 @@
   <script defer src="js/vendor/three.min.js"></script>
   <script defer src="js/fret/stage-band.js"></script>
   <script defer src="js/fret/stage3d.js"></script>
+  <script defer src="js/fret/band-room.js"></script>
   <script defer src="js/renderer.js"></script>
+  <script defer src="js/fret/hud-style.js"></script>
   <script defer src="js/gameplay.js"></script>
   <script defer src="js/app.js"></script>
 </body>

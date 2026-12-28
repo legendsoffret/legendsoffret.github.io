@@ -35,8 +35,10 @@
   const SP_CYAN_LIGHT = '#d6fbff';
   const SP_CYAN_DARK = '#084e66';
 
-  const PERSP_K = 2.65;
-  const S_HORIZON = 1 / (1 + PERSP_K);
+  let PERSP_K = 3.05;
+  let S_HORIZON = 1 / (1 + PERSP_K);
+  let legacyHud=false;
+  function setHudStyle(style){legacyHud=style==='legacy';PERSP_K=legacyHud?3.7:3.05;S_HORIZON=1/(1+PERSP_K);if(canvas)resize();}
 
   let canvas = null;
   let ctx = null;
@@ -132,8 +134,8 @@
       ? Math.sin(shudderTimer * 95) * shudderTimer * 48
       : 0;
     const centerX = width * 0.5 + shakeX;
-    const yTop = Math.max(96, height * 0.20);
-    const yStrike = height * 0.845;
+    const yTop = Math.max(96, height * (legacyHud ? .32 : .26));
+    const yStrike = height * (legacyHud ? .90 : .88);
     const halfWStrike = Math.min(282, Math.max(185, width * 0.232));
     return { centerX, yTop, yStrike, halfWStrike };
   }
@@ -1480,6 +1482,7 @@
   }
 
   window.HighwayRenderer = {
+    setHudStyle,
     init,
     resize,
     renderFrame,

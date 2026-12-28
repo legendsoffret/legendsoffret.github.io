@@ -649,7 +649,7 @@
       const inputs = devices.filter(d => d.kind === 'audioinput' && d.deviceId);
       const ids = preserve ? [first.value, second.value] : [settings.deviceId, settings.device2Id];
       first.replaceChildren(new Option('System default', ''));
-      second.replaceChildren(new Option('Off / Right Shift', 'none'), new Option('PS3 SingStar USB • stereo split', 'stereo_split'));
+      second.replaceChildren(new Option('Off / Right Shift', 'none'), new Option('Auto detect two mic channels', 'auto_stereo'), new Option('PS3 SingStar USB • stereo split', 'stereo_split'));
       for (const [i, input] of inputs.entries()) {
         const name = input.label || 'Microphone ' + (i + 1);
         first.add(new Option(name, input.deviceId));
@@ -670,11 +670,11 @@
 
   function syncMicChoice() {
     const mode = micEl('mic2-device-select').value;
-    const split = mode === 'stereo_split';
+    const split = mode === 'stereo_split' || mode === 'auto_stereo';
     micEl('mic-swap-row').hidden = !split;
     micEl('mic-connect').textContent = mode === 'none' ? 'CONNECT P1' : 'CONNECT BOTH';
     micEl('mic-route-help').textContent = split
-      ? 'Select the USB adapter for P1. Set its recording format to 2 channels. Speak into each mic separately and check the two meters.'
+      ? 'Choose the USB adapter or system default. We request raw stereo automatically. Test blue and red separately using the two meters.'
       : 'For Duel or Co-op select two different inputs. If names are hidden, connect the default mic first to allow access.';
   }
 
@@ -703,8 +703,9 @@
   async function enableMicrophone() {
     stopMics();
     const generation = micGeneration;
-    const first = settings.deviceId, second = settings.device2Id;
-    const split = second === 'stereo_split';
+    let first = settings.deviceId; const second = settings.device2Id;
+    const autoStereo = second === 'auto_stereo';
+    const split = second === 'stereo_split' || autoStereo;
     const pair = second && second !== 'none' && !split;
     const streams = [];
     let player = 0;
@@ -714,11 +715,24 @@
       const ctx = window.AudioEngine.ensureContext();
       if (ctx.state === 'suspended') await ctx.resume();
       const tracks = [];
+      if (autoStereo && !first && navigator.mediaDevices.enumerateDevices) {
+        const devices = await navigator.mediaDevices.enumerateDevices();
+        const candidate = devices.find(d => d.kind === 'audioinput' && d.deviceId && /singstar|usb mic serial|sing star/i.test(d.label || ''));
+        if (candidate) first = candidate.deviceId;
+      }
       for (const id of pair ? [first, second] : [first]) {
         if (generation !== micGeneration) return false;
         player = streams.length;
         setMicStatusDOM(player, 'Connecting…', false);
-        const stream = await navigator.mediaDevices.getUserMedia({ audio: buildMicConstraints(id, split) });
+        let stream;
+        try {
+          stream = await navigator.mediaDevices.getUserMedia({ audio: buildMicConstraints(id, split) });
+        } catch (error) {
+          if (!autoStereo || error.name !== 'OverconstrainedError' || error.constraint === 'deviceId') throw error;
+          const preferred = buildMicConstraints(id, true);
+          preferred.channelCount = { ideal: 2 };
+          stream = await navigator.mediaDevices.getUserMedia({ audio: preferred });
+        }
         streams.push(stream);
         if (generation !== micGeneration) return false;
         const track = stream.getAudioTracks()[0];
@@ -733,7 +747,7 @@
       }
       const info = tracks.map(t => t.getSettings?.() || {});
       if (split && info[0].channelCount !== 2) {
-        throw Error('Stereo unavailable. Set the adapter to 2 channels in system sound settings and reconnect.');
+        throw Error('Windows/browser is providing only mono. The second voice cannot be recovered; try switching audio enhancements off and selecting two recording channels.');
       }
       if (pair && ((info[0].deviceId && info[0].deviceId === info[1].deviceId) ||
           (info[0].groupId && info[0].groupId === info[1].groupId &&
@@ -759,7 +773,7 @@
       stopMics();
       const message = err.name === 'NotAllowedError' ? 'Allow microphone access in your browser.'
         : split && err.name === 'OverconstrainedError' && err.constraint !== 'deviceId'
-        ? 'Select the SingStar adapter and enable 2-channel recording in system sound settings.'
+        ? 'The browser cannot negotiate stereo. Choose the SingStar USB input; if it still fails, Windows must expose 2 recording channels.'
         : err.name === 'Error' ? err.message : 'P' + (player+1) + ' unavailable. Check the device and reconnect.';
       setMicStatusDOM(0, message, false);
       if (pair || split) setMicStatusDOM(1, 'P2 OFF • CHECK INPUTS', false);
@@ -942,6 +956,12 @@
     for (const [i,s] of singers.entries()) {
       const meter = micEl('mic-level-' + i);
       if (meter) meter.value = s.active ? Math.min(1, Math.sqrt(s.voice.rms)*2.45) : 0;
+    }
+    const routeCheck = micEl('mic-channel-check');
+    if (routeCheck) {
+      const both = singers[0].active && singers[1].active;
+      const l = singers[0].voice.rms || 0, r = singers[1].voice.rms || 0;
+      routeCheck.textContent = !both ? 'Connect both mics to check channels.' : l > .006 && l > r * 2.4 ? 'P1 signal isolated. Now test P2 separately.' : r > .006 && r > l * 2.4 ? 'P2 signal isolated. Now test P1 separately.' : l > .006 && r > .006 ? 'Both signals active. Test each microphone one at a time; equal meters may indicate a mono mix.' : 'Speak into only one microphone, then the other.';
     }
     const p1 = singers[0].voice;
     const vu1 = document.getElementById('mic-vu-fill');
@@ -2531,6 +2551,15 @@
       enableMicrophone();
     });
     micEl('mic-stop').addEventListener('click', stopMics);
+    micEl('mic-auto-test')?.addEventListener('click', () => {
+      settings.deviceId = micEl('mic-device-select').value;
+      settings.device2Id = 'auto_stereo';
+      settings.swapMics = micEl('mic-swap').checked;
+      micEl('mic2-device-select').value = 'auto_stereo';
+      saveSettings();
+      syncMicChoice();
+      enableMicrophone();
+    });
     navigator.mediaDevices?.addEventListener?.('devicechange', () => refreshMicDeviceList(true));
 
     // Party Mode Selector (SOLO / DUEL / CO-OP)

@@ -2159,5 +2159,18 @@
     solve(chain,hand,s*.58,-1,-.36,turn);
     grip.quaternion.copy(turn).invert().multiply(gripRotation);
   }
-  window.StageBand={create,pose,playStrings,sing,strike};
+  function inspect(r,t,dt) {
+    const role=r.role; r.role='voice';
+    pose(r,t,0,dt,0,0,0);
+    r.role=role;
+    r.hips.position.set(0,.886,0); r.hips.rotation.set(0,0,0); r.hips.updateMatrix();
+    r.chest.rotation.set(.025,0,Math.sin(t*.8)*.008); r.chest.updateMatrix();
+    r.head.rotation.set(-.018,Math.sin(t*.7)*.04,Math.sin(t*.9)*.018);
+    for(const arm of [r.left,r.right]) {
+      const side=arm.s;
+      const goal=V(side*.285,.85,.025);
+      solve(arm,goal,side*.8,-.4,-.38,turn.setFromEuler(euler.set(.07,side*.06,-side*.08)));
+    }
+  }
+  window.StageBand={create,pose,playStrings,sing,strike,inspect};
 })();

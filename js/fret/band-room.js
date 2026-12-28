@@ -1,0 +1,61 @@
+(function(){
+  'use strict';
+  const byId=id=>document.getElementById(id);
+  const openButton=byId('btn-band-room');
+  if(!openButton||!window.THREE||!window.StageBand||!window.Stage3D) return;
+  const T=window.THREE, modal=byId('band-room'), host=byId('band-room-view'), slots=byId('band-room-roles');
+  const styles={rock:'Low Saints',punk:'Riot Static',goth:'Veilburn',metal:'Ironwake'};
+  const roles={lead:'Lead guitar',bass:'Bass guitar',voice:'Vocals',kit:'Drums'};
+  const displayName=(style,role)=>style==='rock'&&role==='lead'?'Reeve':style==='punk'&&role==='bass'?'Mara':styles[style]+' / '+roles[role];
+  let selected='lead', renderer, scene, camera, rig, frame=0, angle=.13, elevation=.08, dist=3.0, focus=1.0, prev=0, drag, observer, ruler;
+  const selects={};
+  let saved=Stage3D.getCustomBand();
+  for(const [role,label] of Object.entries(roles)){
+    const row=document.createElement('div');row.className='band-room-slot';
+    const id='band-room-'+role, lab=document.createElement('label');lab.htmlFor=id;lab.textContent=label.toUpperCase();
+    const inspect=document.createElement('button');inspect.type='button';inspect.className='gh-small-btn';inspect.textContent='VIEW';inspect.addEventListener('click',()=>show(role));
+    const select=document.createElement('select');select.id=id;select.className='gh-select';
+    for(const style of Object.keys(styles)) select.add(new Option(displayName(style,role),style));
+    select.value=saved.cast[role]||'rock';select.addEventListener('change',()=>show(role));
+    selects[role]=select;row.append(lab,inspect,select);slots.append(row);
+  }
+  byId('band-room-name').value=saved.name;
+  byId('band-room-preset').addEventListener('change',e=>{for(const r in selects)selects[r].value=e.target.value;show(selected);});
+  function disposeRig(){if(!rig)return;scene.remove(rig.root);rig.mesh.geometry.dispose();rig.mesh.skeleton.dispose();for(const m of rig.mesh.material){m.map?.dispose();m.dispose();}rig=null;}
+  function resize(){if(!renderer||!host.clientWidth||!host.clientHeight)return;renderer.setSize(host.clientWidth,host.clientHeight,false);camera.aspect=host.clientWidth/host.clientHeight;camera.updateProjectionMatrix();}
+  function reset(){angle=.13;elevation=.07;dist=3.0;focus=1.0;}
+  function show(role){selected=role;const style=selects[role].value;
+    byId('band-room-character').textContent=displayName(style,role);
+    if(!scene)return;disposeRig();rig=StageBand.create(role,ruler,style,false);scene.add(rig.root);
+  }
+  function tick(now){if(!renderer)return;frame=requestAnimationFrame(tick);
+    const dt=Math.min(.05,Math.max(0,(now-prev)/1000||.016));prev=now;
+    if(rig)StageBand.inspect(rig,now/1000,dt);
+    camera.position.set(Math.sin(angle)*Math.cos(elevation)*dist,focus+Math.sin(elevation)*dist,Math.cos(angle)*Math.cos(elevation)*dist);camera.lookAt(0,focus,0);
+    renderer.render(scene,camera);
+  }
+  function start(){
+    modal.classList.remove('hidden');openButton.setAttribute('aria-expanded','true');
+    saved=Stage3D.getCustomBand();byId('band-room-name').value=saved.name;
+    for(const r in selects)selects[r].value=saved.cast[r]||'rock';
+    try{
+      renderer=new T.WebGLRenderer({antialias:true,alpha:false});renderer.outputEncoding=T.sRGBEncoding;renderer.setPixelRatio(Math.min(1.7,devicePixelRatio||1));host.replaceChildren(renderer.domElement);
+      scene=new T.Scene();scene.background=new T.Color('#24212a');camera=new T.PerspectiveCamera(42,1,.05,30);
+      scene.add(new T.HemisphereLight(0xfff0de,0x6a677f,1.45));const key=new T.DirectionalLight(0xffe6d0,1.65);key.position.set(2,4,4);scene.add(key);
+      const rim=new T.DirectionalLight(0x9fbaff,1.05);rim.position.set(-2,3,-4);scene.add(rim);
+      const platform=new T.Mesh(new T.CylinderGeometry(.68,.74,.08,64),new T.MeshStandardMaterial({color:0x38323b,roughness:.8}));platform.position.y=-.05;scene.add(platform);
+      ruler=new T.DataTexture(new Uint8Array([75,155,220,255]),4,1,T.LuminanceFormat);ruler.minFilter=ruler.magFilter=T.NearestFilter;ruler.needsUpdate=true;
+      reset();show(selected);observer=new ResizeObserver(resize);observer.observe(host);resize();prev=performance.now();frame=requestAnimationFrame(tick);host.focus();
+    }catch(error){byId('band-room-status').textContent='3D preview unavailable: '+error.message+' — lineup selection still works.';if(renderer)renderer.dispose();renderer=null;}
+  }
+  function close(){cancelAnimationFrame(frame);observer?.disconnect();if(renderer){disposeRig();scene.traverse(o=>{if(o.geometry)o.geometry.dispose();if(o.material&&!Array.isArray(o.material))o.material.dispose();});ruler.dispose();renderer.dispose();renderer.forceContextLoss();}renderer=scene=camera=null;host.replaceChildren();modal.classList.add('hidden');openButton.setAttribute('aria-expanded','false');openButton.focus();}
+  host.addEventListener('pointerdown',e=>{drag={x:e.clientX,y:e.clientY};host.setPointerCapture(e.pointerId)});
+  host.addEventListener('pointermove',e=>{if(!drag)return;angle-=(e.clientX-drag.x)*.012;elevation=Math.max(-.32,Math.min(.6,elevation+(e.clientY-drag.y)*.007));drag={x:e.clientX,y:e.clientY}});
+  host.addEventListener('pointerup',()=>drag=null);host.addEventListener('pointercancel',()=>drag=null);
+  host.addEventListener('wheel',e=>{e.preventDefault();dist=Math.max(.56,Math.min(5,dist*Math.exp(e.deltaY*.001)))},{passive:false});
+  host.addEventListener('keydown',e=>{if(e.key==='ArrowLeft'||e.key==='ArrowRight'){angle+=e.key==='ArrowLeft'?.15:-.15;e.preventDefault();}});
+  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!modal.classList.contains('hidden')){e.stopImmediatePropagation();close();}},true);
+  byId('band-room-reset').addEventListener('click',reset);byId('band-room-face').addEventListener('click',()=>{focus=1.62;dist=.83;angle=0;elevation=.03;});byId('band-room-body').addEventListener('click',reset);
+  byId('band-room-save').addEventListener('click',()=>{const cast=Object.fromEntries(Object.entries(selects).map(([role,select])=>[role,select.value]));if(Stage3D.setCustomBand(byId('band-room-name').value,cast)){byId('band-room-status').textContent='Lineup saved. Your next 3D stage uses these performers (guest override still applies).';} });
+  openButton.addEventListener('click',start);byId('band-room-close').addEventListener('click',close);
+})();

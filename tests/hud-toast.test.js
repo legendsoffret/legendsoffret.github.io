@@ -75,20 +75,22 @@ assert.ok(css.includes('#screen-game:has(#hud-solo-box:not(.hidden))'));
 assert.ok(css.includes('right: var(--toast-rail-anchor)'));
 assert.ok(css.includes('clamp(104px, 11vw, 155px)'));
 const renderer = fs.readFileSync(path.join(root, 'js/renderer.js'), 'utf8');
-assert.ok(renderer.includes('Math.max(96, height * 0.20)'));
+assert.ok(renderer.includes('Math.max(96, height * (legacyHud ? .32 : .26))'));
 for (const h of [621, 720, 768, 900, 1080, 1440, 2160]) {
   const toastBottom = Math.max(86, h * 0.20 - 8);
-  const highwayTop = Math.max(96, h * 0.20);
+  const highwayTop = Math.max(96, h * 0.26);
   assert.ok(toastBottom < highwayTop, 'landscape desktop toast sits fully above highway');
 }
 // A conservative projected road width bound at the bottom of a wrapped
 // side callout. Include normal laptop, small portrait and short landscape.
 for (const [w,h,labelHeight] of [[1366,768,44],[1920,1080,44],[1280,540,44],[860,620,48],[390,844,90],[320,640,100],[800,430,90]]) {
   const y=Math.min(190,Math.max(108,h*.26))+labelHeight*.5;
-  const top=Math.max(96,h*.2), strike=.845*h;
-  const k=2.65, scale=1-(1-1/(1+k))*Math.max(0,Math.min(1,(strike-y)/(strike-top)));
+  for (const [topRatio,strikeRatio,k] of [[.26,.88,3.05],[.32,.90,3.7]]) {
+  const top=Math.max(96,h*topRatio), strike=strikeRatio*h;
+  const scale=1-(1-1/(1+k))*Math.max(0,Math.min(1,(strike-y)/(strike-top)));
   const roadHalf=Math.min(282,Math.max(185,w*.232))*scale;
   const gutter=Math.min(155,Math.max(104,w*.11));
   assert.ok(gutter>roadHalf, `side label outside projected road at ${w}×${h}`);
+}
 }
 console.log('HUD callouts: all seven messages, accents, durations, replacement, cleanup, no pointer capture, desktop horizon clearance and responsive fallback passed.');

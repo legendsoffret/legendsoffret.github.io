@@ -22,13 +22,15 @@
 
   const bands = { goth:'Veilburn', punk:'Riot Static', metal:'Ironwake', rock:'Low Saints' };
   let lineup = 'rock';
-  let prefs = { enabled: false, dimPct: 28, band: 'auto', guest: 'off' };
+  let prefs = { enabled: false, dimPct: 28, band: 'auto', guest: 'off', cast: {}, customName: 'Custom band' };
   const guestModes = ['off','random','voice','lead'];
   let guestRole = null;
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
     if (saved && typeof saved === 'object') {
-      if (Object.prototype.hasOwnProperty.call(bands, saved.band)) prefs.band = saved.band;
+      if (saved.band === 'custom' || Object.prototype.hasOwnProperty.call(bands, saved.band)) prefs.band = saved.band;
+      if (saved.cast && typeof saved.cast === 'object') for (const role of ['lead','bass','voice','kit']) if (Object.prototype.hasOwnProperty.call(bands,saved.cast[role])) prefs.cast[role]=saved.cast[role];
+      if (typeof saved.customName === 'string') prefs.customName=saved.customName.trim().slice(0,40)||'Custom band';
       if (guestModes.includes(saved.guest)) prefs.guest = saved.guest;
       if (typeof saved.enabled === 'boolean') prefs.enabled = saved.enabled;
       if (typeof saved.dimPct === 'number' && Number.isFinite(saved.dimPct)) {
@@ -82,16 +84,25 @@
     return 'rock';
   }
 
+  function roleStyle(role) { return prefs.band==='custom' ? prefs.cast[role]||lineup : lineup; }
+  function bandName() { return prefs.band==='custom' ? prefs.customName : bands[lineup]; }
+  function setCustomBand(name,cast) {
+    const next={};
+    for (const role of ['lead','bass','voice','kit']) if (Object.prototype.hasOwnProperty.call(bands,cast?.[role])) next[role]=cast[role]; else return false;
+    prefs.cast=next; prefs.customName=String(name||'Custom band').trim().slice(0,40)||'Custom band'; prefs.band='custom';
+    if(selector) selector.value='custom'; savePrefs(); selectBand(songData.genre); return true;
+  }
   function selectBand(genre) {
     songData.genre=genre;
-    lineup=prefs.band==='auto'?byGenre(genre):prefs.band;
-    if(selector) selector.title='3D BAND / '+bands[lineup].toUpperCase();
+    lineup=prefs.band==='auto'||prefs.band==='custom'?byGenre(genre):prefs.band;
+    if(selector) selector.title='3D BAND / '+bandName().toUpperCase();
     if(!initialized || !prefs.enabled) return;
     // Keep the stage, gear and light rig. Release the previous four skins.
     for(const r of [guitarist,bassist,vocalist,drummer]) {
       const guest = r.role===guestRole;
-      if(r.style===lineup && r.guest===guest) continue;
-      const next=StageBand.create(r.role,toonGradMap,lineup,guest);
+      const style=roleStyle(r.role);
+      if(r.style===style && r.guest===guest) continue;
+      const next=StageBand.create(r.role,toonGradMap,style,guest);
       r.root.remove(r.hips,r.mesh);
       r.mesh.geometry.dispose();
       r.mesh.skeleton.dispose();
@@ -1264,7 +1275,7 @@
     }
 
     function performer(role,x,y,z,yaw) {
-      const r=StageBand.create(role,toonGradMap,lineup,role===guestRole);
+      const r=StageBand.create(role,toonGradMap,roleStyle(role),role===guestRole);
       r.root.position.set(x,y,z);
       r.root.rotation.y=yaw;
       scene.add(r.root);
@@ -1963,6 +1974,8 @@
     getCameraOverride,
     setGuestMode,
     getGuestRole: () => guestRole,
-    getBandName: () => bands[lineup]
+    getBandName: bandName,
+    setCustomBand,
+    getCustomBand: () => ({name:prefs.customName,cast:{...prefs.cast},active:prefs.band==='custom'})
   };
 })();
