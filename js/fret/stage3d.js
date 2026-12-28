@@ -22,14 +22,15 @@
 
   const bands = { goth:'Veilburn', punk:'Riot Static', metal:'Ironwake', rock:'Low Saints' };
   let lineup = 'rock';
-  let prefs = { enabled: false, dimPct: 28, band: 'auto', guest: 'off', cast: {}, customName: 'Custom band' };
+  let prefs = { enabled: false, dimPct: 28, band: 'auto', guest: 'off', cast: {}, customName: 'Custom band', ivyOutfit:'retro' };
   const guestModes = ['off','random','voice','lead'];
   let guestRole = null;
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
     if (saved && typeof saved === 'object') {
       if (saved.band === 'custom' || Object.prototype.hasOwnProperty.call(bands, saved.band)) prefs.band = saved.band;
-      if (saved.cast && typeof saved.cast === 'object') for (const role of ['lead','bass','voice','kit']) if (Object.prototype.hasOwnProperty.call(bands,saved.cast[role])) prefs.cast[role]=saved.cast[role];
+      if (['retro','micro','cargo'].includes(saved.ivyOutfit))prefs.ivyOutfit=saved.ivyOutfit;
+      if (saved.cast && typeof saved.cast === 'object') for (const role of ['lead','bass','voice','kit']) if (Object.prototype.hasOwnProperty.call(bands,saved.cast[role]) || role==='lead'&&saved.cast[role]==='ivy') prefs.cast[role]=saved.cast[role];
       if (typeof saved.customName === 'string') prefs.customName=saved.customName.trim().slice(0,40)||'Custom band';
       if (guestModes.includes(saved.guest)) prefs.guest = saved.guest;
       if (typeof saved.enabled === 'boolean') prefs.enabled = saved.enabled;
@@ -84,24 +85,39 @@
     return 'rock';
   }
 
-  function roleStyle(role) { return prefs.band==='custom' ? prefs.cast[role]||lineup : lineup; }
+  function roleStyle(role) {const style=prefs.band==='custom' ? prefs.cast[role]||lineup : lineup; return style==='ivy'?'goth':style;}
+  function ivySelected(){return typeof location!=='undefined'&&/^https?:$/.test(location.protocol)&&prefs.band==='custom'&&prefs.cast.lead==='ivy'&&guestRole!=='lead';}
+  let ivyLoading=null,ivyError=null;
+  function syncIvy() {
+    const ivy=window.StageIvy;
+    if(!ivy)return Promise.resolve(false);
+    if(!ivySelected()){ivy.detach();return Promise.resolve(false);}
+    const outfit=prefs.ivyOutfit;
+    if(ivy.getStatus().ready&&ivy.getStatus().source===outfit)return Promise.resolve(true);
+    if(ivyLoading?.key===outfit)return ivyLoading.promise;
+    ivyError=null;
+    const promise=ivy.loadBundled(outfit).catch(e=>{if(prefs.ivyOutfit===outfit)ivyError=e.message;console.warn('Ivy model:',e.message);return false;}).finally(()=>{if(ivyLoading?.key===outfit)ivyLoading=null;});
+    ivyLoading={key:outfit,promise};return promise;
+  }
   function bandName() { return prefs.band==='custom' ? prefs.customName : bands[lineup]; }
-  function setCustomBand(name,cast) {
+  function setCustomBand(name,cast,outfit='retro') {
     const next={};
-    for (const role of ['lead','bass','voice','kit']) if (Object.prototype.hasOwnProperty.call(bands,cast?.[role])) next[role]=cast[role]; else return false;
-    prefs.cast=next; prefs.customName=String(name||'Custom band').trim().slice(0,40)||'Custom band'; prefs.band='custom';
+    for (const role of ['lead','bass','voice','kit']) if (Object.prototype.hasOwnProperty.call(bands,cast?.[role]) || role==='lead'&&cast?.[role]==='ivy') next[role]=cast[role]; else return false;
+    prefs.cast=next; prefs.ivyOutfit=['retro','micro','cargo'].includes(outfit)?outfit:'retro'; prefs.customName=String(name||'Custom band').trim().slice(0,40)||'Custom band'; prefs.band='custom';
     if(selector) selector.value='custom'; savePrefs(); selectBand(songData.genre); return true;
   }
   function selectBand(genre) {
     songData.genre=genre;
     lineup=prefs.band==='auto'||prefs.band==='custom'?byGenre(genre):prefs.band;
     if(selector) selector.title='3D BAND / '+bandName().toUpperCase();
+    syncIvy();
     if(!initialized || !prefs.enabled) return;
     // Keep the stage, gear and light rig. Release the previous four skins.
     for(const r of [guitarist,bassist,vocalist,drummer]) {
       const guest = r.role===guestRole;
       const style=roleStyle(r.role);
       if(r.style===style && r.guest===guest) continue;
+      if(r===guitarist)window.StageIvy?.detach();
       const next=StageBand.create(r.role,toonGradMap,style,guest);
       r.root.remove(r.hips,r.mesh);
       r.mesh.geometry.dispose();
@@ -1840,6 +1856,7 @@
       const accent=notes.length ? pulse*(note?.isChord?1:.52) : pulse*r.energy;
       StageBand.pose(r,songTime,beat,safeDt,r.energy,tilt,0,r.solo,accent,r.ring);
       StageBand.playStrings(r,r.slide,pulse,direction,tilt,beat);
+      if(!isBass && window.StageIvy){if(ivySelected()&&!ivyError&&window.StageIvy.getStatus().source===prefs.ivyOutfit){r.stagePoseBeat=beat;r.stagePoseTime=songTime;try{window.StageIvy.update(r,safeDt)}catch(e){ivyError=e.message;window.StageIvy.detach();console.warn('Ivy pose:',e.message);}}else window.StageIvy.detach();}
     }
     strings(guitarist,songData.guitarNotes,false);
     strings(bassist,songData.bassNotes,true);
@@ -1976,6 +1993,7 @@
     getGuestRole: () => guestRole,
     getBandName: bandName,
     setCustomBand,
-    getCustomBand: () => ({name:prefs.customName,cast:{...prefs.cast},active:prefs.band==='custom'})
+    getCustomBand: () => ({name:prefs.customName,cast:{...prefs.cast},active:prefs.band==='custom',ivyOutfit:prefs.ivyOutfit}),
+    loadIvy:syncIvy, getIvyError:()=>ivyError
   };
 })();

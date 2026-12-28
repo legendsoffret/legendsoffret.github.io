@@ -19,6 +19,7 @@ const scripts = [
   'js/controls.js',
   'js/vendor/three.min.js',
   'js/fret/stage-band.js',
+  ...['gltf-loader','model-validation','hair-motion','wolfcut-motion','shorts-fit','shorts-fit-extra','wallet-chain','skirt-motion','ivy-stage'].map(n=>'js/fret/ivy/'+n+'.js'),
   'js/fret/stage3d.js', 'js/fret/band-room.js',
   'js/renderer.js', 'js/fret/hud-style.js',
   'js/gameplay.js',

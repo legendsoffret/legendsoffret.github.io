@@ -963,13 +963,13 @@
         <aside class="band-room-cast">
           <label for="band-room-name">BAND NAME</label><input id="band-room-name" maxlength="40" type="text" value="Custom band"/>
           <label for="band-room-preset">START FROM</label><select class="gh-select full" id="band-room-preset"><option value="rock">Low Saints</option><option value="punk">Riot Static</option><option value="goth">Veilburn</option><option value="metal">Ironwake</option></select>
-          <div id="band-room-roles"></div>
+          <div id="band-room-roles"></div><label id="ivy-outfit-row" hidden>IVY OUTFIT <select id="ivy-outfit" class="gh-select full"><option value="retro">Retro flare</option><option value="micro">Pleated skirt</option><option value="cargo">Baggy streetwear</option></select></label>
           <button id="band-room-save" class="gh-stamp-btn primary" type="button">USE THIS LINEUP</button><small id="band-room-status" role="status">Pick a performer for each instrument.</small>
         </aside>
         <section class="band-room-display"><div id="band-room-view" tabindex="0" aria-label="3D model, drag to rotate, wheel to zoom"></div>
           <div class="band-room-caption"><strong id="band-room-character">Performer</strong><span>DRAG TO ROTATE / WHEEL TO ZOOM</span></div>
           <div class="band-room-controls"><button id="band-room-reset" class="gh-small-btn">RESET VIEW</button><button id="band-room-face" class="gh-small-btn">FACE</button><button id="band-room-body" class="gh-small-btn">FULL BODY</button></div>
-          <small>Interim roster. More characters, outfits and instruments are in development.</small>
+          <small>Interim roster. More characters, outfits and instruments are in development. <a href="assets/ivy/CREDITS.md" target="_blank" rel="noopener">Ivy asset credits</a>.</small>
         </section>
       </div>
     </div>
@@ -980,6 +980,15 @@
   <script defer src="js/controls.js"></script>
   <script defer src="js/vendor/three.min.js"></script>
   <script defer src="js/fret/stage-band.js"></script>
+  <script defer src="js/fret/ivy/gltf-loader.js"></script>
+  <script defer src="js/fret/ivy/model-validation.js"></script>
+  <script defer src="js/fret/ivy/hair-motion.js"></script>
+  <script defer src="js/fret/ivy/wolfcut-motion.js"></script>
+  <script defer src="js/fret/ivy/shorts-fit.js"></script>
+  <script defer src="js/fret/ivy/shorts-fit-extra.js"></script>
+  <script defer src="js/fret/ivy/wallet-chain.js"></script>
+  <script defer src="js/fret/ivy/skirt-motion.js"></script>
+  <script defer src="js/fret/ivy/ivy-stage.js"></script>
   <script defer src="js/fret/stage3d.js"></script>
   <script defer src="js/fret/band-room.js"></script>
   <script defer src="js/renderer.js"></script>

@@ -6,9 +6,10 @@
   const T=window.THREE, modal=byId('band-room'), host=byId('band-room-view'), slots=byId('band-room-roles');
   const styles={rock:'Low Saints',punk:'Riot Static',goth:'Veilburn',metal:'Ironwake'};
   const roles={lead:'Lead guitar',bass:'Bass guitar',voice:'Vocals',kit:'Drums'};
-  const displayName=(style,role)=>style==='rock'&&role==='lead'?'Reeve':style==='punk'&&role==='bass'?'Mara':styles[style]+' / '+roles[role];
+  const displayName=(style,role)=>style==='ivy'?'Ivy / Afterglow':style==='rock'&&role==='lead'?'Reeve':style==='punk'&&role==='bass'?'Mara':styles[style]+' / '+roles[role];
   let selected='lead', renderer, scene, camera, rig, frame=0, angle=.13, elevation=.08, dist=3.0, focus=1.0, prev=0, drag, observer, ruler;
-  const selects={};
+  const selects={}, ivyOutfit=byId('ivy-outfit'), ivyRow=byId('ivy-outfit-row'), ivyAvailable=!!window.StageIvy&&/^https?:$/.test(location.protocol);
+  let ivyPreview=null, previewId=0;
   let saved=Stage3D.getCustomBand();
   for(const [role,label] of Object.entries(roles)){
     const row=document.createElement('div');row.className='band-room-slot';
@@ -16,18 +17,35 @@
     const inspect=document.createElement('button');inspect.type='button';inspect.className='gh-small-btn';inspect.textContent='VIEW';inspect.addEventListener('click',()=>show(role));
     const select=document.createElement('select');select.id=id;select.className='gh-select';
     for(const style of Object.keys(styles)) select.add(new Option(displayName(style,role),style));
-    select.value=saved.cast[role]||'rock';select.addEventListener('change',()=>show(role));
+    if(role==='lead'&&ivyAvailable)select.add(new Option('Ivy / Afterglow','ivy'));select.value=saved.cast[role]==='ivy'&&!ivyAvailable?'rock':saved.cast[role]||'rock';select.addEventListener('change',()=>show(role));
     selects[role]=select;row.append(lab,inspect,select);slots.append(row);
   }
-  byId('band-room-name').value=saved.name;
+  byId('band-room-name').value=saved.name;ivyOutfit.value=saved.ivyOutfit||'retro';
   byId('band-room-preset').addEventListener('change',e=>{for(const r in selects)selects[r].value=e.target.value;show(selected);});
-  function disposeRig(){if(!rig)return;scene.remove(rig.root);rig.mesh.geometry.dispose();rig.mesh.skeleton.dispose();for(const m of rig.mesh.material){m.map?.dispose();m.dispose();}rig=null;}
+  function disposeRig(){if(ivyPreview){StageIvy.disposePreview(ivyPreview);ivyPreview=null;}if(!rig)return;scene.remove(rig.root);rig.mesh.geometry.dispose();rig.mesh.skeleton.dispose();for(const m of rig.mesh.material){m.map?.dispose();m.dispose();}rig=null;}
   function resize(){if(!renderer||!host.clientWidth||!host.clientHeight)return;renderer.setSize(host.clientWidth,host.clientHeight,false);camera.aspect=host.clientWidth/host.clientHeight;camera.updateProjectionMatrix();}
   function reset(){angle=.13;elevation=.07;dist=3.0;focus=1.0;}
-  function show(role){selected=role;const style=selects[role].value;
+  async function show(role){selected=role;const style=selects[role].value, id=++previewId;
+    ivyRow.hidden=selects.lead.value!=='ivy'; if(ivyRow.hidden)ivyRow.style.display='none';else ivyRow.style.removeProperty('display');
     byId('band-room-character').textContent=displayName(style,role);
-    if(!scene)return;disposeRig();rig=StageBand.create(role,ruler,style,false);scene.add(rig.root);
+    if(!scene)return;disposeRig();
+    if(style==='ivy'){
+      byId('band-room-status').textContent='Loading Ivy outfit...';
+      try{
+        const result=await StageIvy.preview(ivyOutfit.value);
+        if(id!==previewId||!scene){StageIvy.disposePreview(result.scene);return;}
+        ivyPreview=result.scene;
+        const bounds=new T.Box3().setFromObject(ivyPreview), size=bounds.getSize(new T.Vector3()), center=bounds.getCenter(new T.Vector3());
+        if(!Number.isFinite(size.y)||size.y<=.01)throw Error('Invalid character bounds');
+        const scale=1.83/size.y;ivyPreview.scale.setScalar(scale);ivyPreview.position.set(-center.x*scale,-bounds.min.y*scale,-center.z*scale);
+        ivyPreview.traverse(o=>{if(o.isSkinnedMesh)o.frustumCulled=false;});scene.add(ivyPreview);
+        byId('band-room-status').textContent='Ivy ready. Rotate or choose another outfit.';
+      }catch(error){if(id===previewId){disposeRig();byId('band-room-status').textContent='Ivy preview failed: '+error.message;}}
+      return;
+    }
+    rig=StageBand.create(role,ruler,style,false);scene.add(rig.root);
   }
+  ivyOutfit.addEventListener('change',()=>show('lead'));
   function tick(now){if(!renderer)return;frame=requestAnimationFrame(tick);
     const dt=Math.min(.05,Math.max(0,(now-prev)/1000||.016));prev=now;
     if(rig)StageBand.inspect(rig,now/1000,dt);
@@ -36,8 +54,8 @@
   }
   function start(){
     modal.classList.remove('hidden');openButton.setAttribute('aria-expanded','true');
-    saved=Stage3D.getCustomBand();byId('band-room-name').value=saved.name;
-    for(const r in selects)selects[r].value=saved.cast[r]||'rock';
+    saved=Stage3D.getCustomBand();byId('band-room-name').value=saved.name;ivyOutfit.value=saved.ivyOutfit||'retro';
+    for(const r in selects)selects[r].value=saved.cast[r]==='ivy'&&!ivyAvailable?'rock':saved.cast[r]||'rock';
     try{
       renderer=new T.WebGLRenderer({antialias:true,alpha:false});renderer.outputEncoding=T.sRGBEncoding;renderer.setPixelRatio(Math.min(1.7,devicePixelRatio||1));host.replaceChildren(renderer.domElement);
       scene=new T.Scene();scene.background=new T.Color('#24212a');camera=new T.PerspectiveCamera(42,1,.05,30);
@@ -48,7 +66,7 @@
       reset();show(selected);observer=new ResizeObserver(resize);observer.observe(host);resize();prev=performance.now();frame=requestAnimationFrame(tick);host.focus();
     }catch(error){byId('band-room-status').textContent='3D preview unavailable: '+error.message+' — lineup selection still works.';if(renderer)renderer.dispose();renderer=null;}
   }
-  function close(){cancelAnimationFrame(frame);observer?.disconnect();if(renderer){disposeRig();scene.traverse(o=>{if(o.geometry)o.geometry.dispose();if(o.material&&!Array.isArray(o.material))o.material.dispose();});ruler.dispose();renderer.dispose();renderer.forceContextLoss();}renderer=scene=camera=null;host.replaceChildren();modal.classList.add('hidden');openButton.setAttribute('aria-expanded','false');openButton.focus();}
+  function close(){++previewId;cancelAnimationFrame(frame);observer?.disconnect();if(renderer){disposeRig();scene.traverse(o=>{if(o.geometry)o.geometry.dispose();if(o.material&&!Array.isArray(o.material))o.material.dispose();});ruler.dispose();renderer.dispose();renderer.forceContextLoss();}renderer=scene=camera=null;host.replaceChildren();modal.classList.add('hidden');openButton.setAttribute('aria-expanded','false');openButton.focus();}
   host.addEventListener('pointerdown',e=>{drag={x:e.clientX,y:e.clientY};host.setPointerCapture(e.pointerId)});
   host.addEventListener('pointermove',e=>{if(!drag)return;angle-=(e.clientX-drag.x)*.012;elevation=Math.max(-.32,Math.min(.6,elevation+(e.clientY-drag.y)*.007));drag={x:e.clientX,y:e.clientY}});
   host.addEventListener('pointerup',()=>drag=null);host.addEventListener('pointercancel',()=>drag=null);
@@ -56,6 +74,6 @@
   host.addEventListener('keydown',e=>{if(e.key==='ArrowLeft'||e.key==='ArrowRight'){angle+=e.key==='ArrowLeft'?.15:-.15;e.preventDefault();}});
   document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!modal.classList.contains('hidden')){e.stopImmediatePropagation();close();}},true);
   byId('band-room-reset').addEventListener('click',reset);byId('band-room-face').addEventListener('click',()=>{focus=1.62;dist=.83;angle=0;elevation=.03;});byId('band-room-body').addEventListener('click',reset);
-  byId('band-room-save').addEventListener('click',()=>{const cast=Object.fromEntries(Object.entries(selects).map(([role,select])=>[role,select.value]));if(Stage3D.setCustomBand(byId('band-room-name').value,cast)){byId('band-room-status').textContent='Lineup saved. Your next 3D stage uses these performers (guest override still applies).';} });
+  byId('band-room-save').addEventListener('click',()=>{const cast=Object.fromEntries(Object.entries(selects).map(([role,select])=>[role,select.value]));if(Stage3D.setCustomBand(byId('band-room-name').value,cast,ivyOutfit.value)){byId('band-room-status').textContent='Lineup saved. Your next 3D stage uses these performers (guest override still applies).';} });
   openButton.addEventListener('click',start);byId('band-room-close').addEventListener('click',close);
 })();
